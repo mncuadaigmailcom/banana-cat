@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banana Cat · Script Hub</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b22;
+    --line: #283041;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #f5c451;
+    --ok: #3fb950;
+    --bad: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .mark {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), #e07a3f);
+    display: grid; place-items: center; font-size: 24px;
+  }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.3px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  .badge {
+    margin-left: auto; border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 12px; font-size: 12px; color: var(--muted);
+  }
+  .notice {
+    margin: 26px 0; padding: 14px 16px; border: 1px solid var(--line);
+    border-left: 3px solid var(--accent); border-radius: 8px;
+    background: var(--panel); color: var(--muted); font-size: 13px;
+  }
+  .notice strong { color: var(--text); }
+  h2 { font-size: 15px; margin: 30px 0 12px; font-weight: 600; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px;
+  }
+  .card h3 { margin: 0 0 4px; font-size: 15px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    background: #21262d; color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #1c1200; border-color: var(--accent); font-weight: 600; }
+  code {
+    display: block; margin-top: 12px; padding: 10px;
+    background: #0b0f14; border: 1px solid var(--line); border-radius: 7px;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #a5d6ff; overflow-wrap: anywhere;
+  }
+  code[hidden] { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  #results { list-style: none; margin: 14px 0 0; padding: 0; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #results li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--muted); }
+  #results li.ok { color: var(--ok); }
+  #results li.bad { color: var(--bad); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="mark" aria-hidden="true">🍌</div>
+    <div>
+      <h1>Banana Cat · Script Hub</h1>
+      <p class="sub">Trang dự án riêng · menu &amp; kiểm tra link script</p>
+    </div>
+    <span class="badge">project page</span>
+  </header>
+
+  <div class="notice">
+    <strong>Lưu ý:</strong> các file <code style="display:inline;padding:0;border:0;background:none">.js</code> trong repo này là
+    <strong>Lua/Luau đã obfuscate</strong> dành cho executor Roblox, <strong>không phải JavaScript</strong>.
+    Trang này không nạp chúng bằng thẻ <code style="display:inline;padding:0;border:0;background:none">&lt;script&gt;</code>
+    (sẽ lỗi cú pháp trong trình duyệt) — nó chỉ là menu để lấy link và kiểm tra link còn sống.
+  </div>
+
+  <h2>Danh sách script</h2>
+  <div class="grid" id="cards"></div>
+
+  <h2>Tự kiểm tra link</h2>
+  <div class="panel">
+    <p style="margin:0;color:var(--muted);font-size:13px">
+      Bấm nút để <code style="display:inline;padding:0;border:0;background:none">fetch</code> từng file và xác nhận máy chủ trả đúng nội dung.
+    </p>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="run" type="button">Chạy kiểm tra</button>
+    </div>
+    <ul id="results" aria-live="polite"><li>Chưa chạy.</li></ul>
+  </div>
+
+  <footer>
+    <a href="../">Trang chủ</a> ·
+    <a href="../404.html">Trang 404</a> ·
+    <a href="https://github.com/mncuadaigmailcom/banana-cat">Repository</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // url: link tương đối để tự kiểm tra ngay trên site này.
+  // raw: link raw trên nhánh main, dùng cho loadstring(game:HttpGet(...))().
+  var RAW = "https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/";
+  var scripts = [
+    { name: "premium.js",  url: "../premium.js",  raw: RAW + "premium.js",  note: "Bản chính" },
+    { name: "premium1.js", url: "../premium1.js", raw: RAW + "premium1.js", note: "Bản 1" },
+    { name: "premium2.js", url: "../premium2.js", raw: RAW + "premium2.js", note: "Bản 2" }
+  ];
+
+  var cards = document.getElementById("cards");
+  var results = document.getElementById("results");
+  var runBtn = document.getElementById("run");
+
+  function absolute(url) { return new URL(url, window.location.href).href; }
+
+  function copy(text, btn) {
+    var done = function () {
+      var old = btn.textContent;
+      btn.textContent = "Đã chép ✓";
+      window.setTimeout(function () { btn.textContent = old; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) { /* bỏ qua */ }
+    document.body.removeChild(ta);
+  }
+
+  scripts.forEach(function (s) {
+    var card = document.createElement("div");
+    card.className = "card";
+
+    var h3 = document.createElement("h3");
+    h3.textContent = s.name;
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = s.note + " · Lua/Luau · obfuscated";
+
+    var row = document.createElement("div");
+    row.className = "row";
+
+    var copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.textContent = "Sao chép link";
+    copyBtn.addEventListener("click", function () { copy(absolute(s.url), copyBtn); });
+
+    var rawBtn = document.createElement("button");
+    rawBtn.type = "button";
+    rawBtn.textContent = "Sao chép link raw";
+    rawBtn.addEventListener("click", function () { copy(s.raw, rawBtn); });
+
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.textContent = "Hiện lệnh load";
+
+    var snippet = document.createElement("code");
+    snippet.hidden = true;
+    snippet.textContent = 'loadstring(game:HttpGet("' + s.raw + '"))()';
+    toggle.addEventListener("click", function () {
+      snippet.hidden = !snippet.hidden;
+      toggle.textContent = snippet.hidden ? "Hiện lệnh load" : "Ẩn lệnh load";
+    });
+
+    var openLink = document.createElement("button");
+    openLink.type = "button";
+    openLink.textContent = "Mở file";
+    openLink.addEventListener("click", function () { window.open(absolute(s.url), "_blank", "noopener"); });
+
+    row.appendChild(copyBtn);
+    row.appendChild(rawBtn);
+    row.appendChild(toggle);
+    row.appendChild(openLink);
+    card.appendChild(h3);
+    card.appendChild(meta);
+    card.appendChild(row);
+    card.appendChild(snippet);
+    cards.appendChild(card);
+  });
+
+  function log(msg, state) {
+    var li = document.createElement("li");
+    li.textContent = msg;
+    if (state) { li.className = state; }
+    results.appendChild(li);
+  }
+
+  runBtn.addEventListener("click", function () {
+    results.textContent = "";
+    runBtn.disabled = true;
+    log("Đang kiểm tra " + scripts.length + " link…");
+
+    var pending = scripts.length;
+    scripts.forEach(function (s) {
+      fetch(absolute(s.url), { cache: "no-store" })
+        .then(function (res) {
+          if (!res.ok) { throw new Error("HTTP " + res.status); }
+          return res.text();
+        })
+        .then(function (body) {
+          // Hai obfuscator khác nhau nên header mỗi file khác nhau, nhưng đều là Lua.
+          // Chỉ đọc 64 ký tự đầu để nhận diện, không nạp/nhúng nội dung script vào trang.
+          var looksLua = /^\s*(--|local\s|return\s|do\s|function\s)/.test(body.slice(0, 64));
+          log((looksLua ? "OK  " : "WARN") + " " + s.name + " — " + body.length + " ký tự" +
+              (looksLua ? " · đúng header Lua" : " · header lạ"), looksLua ? "ok" : "bad");
+        })
+        .catch(function (err) {
+          log("LỖI " + s.name + " — " + err.message, "bad");
+        })
+        .then(function () {
+          pending -= 1;
+          if (pending === 0) {
+            log("Xong: " + results.querySelectorAll("li.ok").length + "/" + scripts.length + " link OK.");
+            runBtn.disabled = false;
+          }
+        });
+    });
+  });
+}());
+</script>
+</body>
+</html>
