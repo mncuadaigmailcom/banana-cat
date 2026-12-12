@@ -11,16 +11,20 @@ Kiểm tra: trang 404 giả, menu, link script, HTML, JS inline, cú pháp Lua.
 
 import argparse
 import base64
+import binascii
 import html.parser
 import http.server
 import os
 import re
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = ("premium.js", "premium1.js", "premium2.js")
@@ -117,6 +121,53 @@ def read(rel):
         return f.read()
 
 
+def _png_chunk(tag, data):
+    return (struct.pack(">I", len(data)) + tag + data +
+            struct.pack(">I", binascii.crc32(tag + data) & 0xffffffff))
+
+
+def _tiny_valid_png():
+    """Tao PNG 1x1 hop le trong bo nho de tu kiem tra bo validate."""
+    sig = b"\x89PNG\r\n\x1a\n"
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    raw = b"\x00\xff\x00\x00"  # filter=0 + RGB do
+    return (sig + _png_chunk(b"IHDR", ihdr) +
+            _png_chunk(b"IDAT", zlib.compress(raw)) +
+            _png_chunk(b"IEND", b""))
+
+
+def png_is_valid(raw):
+    """Kiem tra signature, CRC tung chunk, IDAT va IEND (bat loi iTXt CRC sai)."""
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False, "sai PNG signature"
+    p, idat, seen_iend = 8, b"", False
+    while p + 8 <= len(raw):
+        length = struct.unpack(">I", raw[p:p + 4])[0]
+        tag = raw[p + 4:p + 8]
+        end = p + 12 + length
+        if end > len(raw):
+            return False, "chunk %s vuot qua file" % tag
+        data = raw[p + 8:p + 8 + length]
+        crc = struct.unpack(">I", raw[p + 8 + length:end])[0]
+        if crc != (binascii.crc32(tag + data) & 0xffffffff):
+            return False, "CRC sai o chunk %s" % tag.decode("latin-1")
+        if tag == b"IDAT":
+            idat += data
+        if tag == b"IHDR" and length != 13:
+            return False, "IHDR sai do dai"
+        p = end
+        if tag == b"IEND":
+            seen_iend = True
+            break
+    if not seen_iend:
+        return False, "thieu IEND"
+    try:
+        zlib.decompress(idat)
+    except Exception as e:  # noqa: BLE001
+        return False, "IDAT hong: %s" % e
+    return True, "OK"
+
+
 def test_http(base):
     status, headers, body = get(base, "/")
     text = body.decode("utf-8", "replace")
@@ -151,6 +202,12 @@ def test_http(base):
     status, _, body = get(base, "/menu/")
     check(status == 200 and b'id="cards"' in body and b'id="run"' in body,
           "GET /menu/ trả trang dự án", "OK", "status=%s" % status)
+
+    status, headers, body = get(base, "/assets/github-mark.svg")
+    ctype = next((v for k, v in headers.items() if k.lower() == "content-type"), "?")
+    check(status == 200 and body == read("assets/github-mark.svg") and "svg" in ctype.lower(),
+          "GET /assets/github-mark.svg", "%d bytes, %s" % (len(body), ctype),
+          "status=%s / bytes=%d / ctype=%s" % (status, len(body), ctype))
 
     lua_start = re.compile(rb"^\s*(--|local\s|return\s|do\s|function\s)")
     for name in SCRIPTS:
@@ -191,22 +248,31 @@ def test_html():
         m = re.search(r'<base\s+href="([^"]+)"', text, re.I)
         if m:
             href = m.group(1)
-            # site-not-found.html là file riêng giữ NGUYÊN code người dùng gửi,
-            # còn 2 bản deploy đã được sửa base cho đúng repo này.
+            # site-not-found.html giữ cấu trúc code gốc; 2 PNG base64 bị hỏng
+            # CRC đã được thay bằng assets/github-mark.svg. Bản deploy đổi base.
             expected = "taodepza" if rel == "site-not-found.html" else "banana-cat"
             check(expected in href, "  <base href> %s" % rel,
                   "đúng kỳ vọng (%s)" % href, "sai base: %s" % href)
             if expected == "taodepza":
                 record("  <base href> file riêng (cảnh báo)", "WARN",
-                       "giữ nguyên .../taodepza/ theo code gốc; bản deploy đã đổi sang /banana-cat/")
+                       "giữ base gốc /taodepza/; ảnh PNG lỗi đã thay bằng SVG tự tạo")
 
         for img in re.findall(r'data:image/png;base64,([A-Za-z0-9+/=]+)', text):
             try:
                 raw = base64.b64decode(img, validate=True)
-                ok = raw.startswith(b"\x89PNG\r\n\x1a\n")
-            except Exception:  # noqa: BLE001
-                ok = False
-            check(ok, "  data: PNG trong %s" % rel, "base64 giải mã được", "base64 hỏng")
+                ok, why = png_is_valid(raw)
+            except Exception as e:  # noqa: BLE001
+                ok, why = False, str(e)
+            check(ok, "  data: PNG trong %s" % rel,
+                  "PNG hợp lệ (%s)" % why, "PNG hỏng: %s" % why)
+
+        if rel in ("404.html", "index.html", "site-not-found.html"):
+            check("data:image/png;base64," not in text,
+                  "  không còn PNG base64 lỗi: %s" % rel,
+                  "đã thay bằng SVG", "vẫn nhúng data: PNG (dễ hỏng CRC)")
+            check("assets/github-mark.svg" in text and 'class="logo"' in text,
+                  "  logo GitHub bằng SVG: %s" % rel,
+                  "có ảnh tự tạo", "thiếu logo SVG")
 
         check(not re.search(r'<script[^>]+src=["\'][^"\']*premium\d*\.js', text, re.I),
               "  không nạp Lua bằng <script>: %s" % rel,
@@ -251,6 +317,8 @@ def test_polyglot():
           "  giấu text lạ, khôi phục chữ trong .container", "có CSS", "thiếu CSS")
     check(os.path.isfile(os.path.join(ROOT, ".nojekyll")), "  có .nojekyll",
           "Jekyll không đụng vào file", "thiếu .nojekyll")
+    check("assets/github-mark.svg" in text and "data:image/png;base64," not in text,
+          "  polyglot dùng logo SVG, không còn PNG hỏng", "sạch", "vẫn dính base64 PNG")
 
     # 1) Parse như Lua 5.1 / Luau
     lp = _npm_ensure("luaparse")
@@ -387,7 +455,7 @@ RAW_BASE = "https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/"
 
 
 def test_standalone_404_file():
-    """File riêng chứa đúng đoạn HTML 404 người dùng gửi."""
+    """File riêng chứa cấu trúc HTML 404, đã thay 2 PNG lỗi bằng SVG."""
     path = os.path.join(ROOT, "site-not-found.html")
     check(os.path.isfile(path), "Tồn tại file riêng site-not-found.html",
           "có", "thiếu file")
@@ -398,12 +466,50 @@ def test_standalone_404_file():
           and "There isn't a GitHub Pages site here." in text
           and "<title>Site not found · GitHub Pages</title>" in text,
           "  nội dung đúng trang 404 GitHub Pages", "đầy đủ", "thiếu nội dung")
-    check(text.count("data:image/png;base64,") == 2,
-          "  giữ nguyên 2 logo data: PNG", "có 2 ảnh", "có %d ảnh" % text.count("data:image/png;base64,"))
+    check(text.count("assets/github-mark.svg") == 1 and "<img" in text
+          and "data:image/png;base64," not in text,
+          "  logo GitHub = SVG tự tạo (bỏ 2 PNG hỏng)",
+          "1 ảnh SVG, không còn base64", "vẫn dính PNG base64 / thiếu SVG")
     normalized = read("404.html").decode("utf-8", "replace").replace("/banana-cat/", "/taodepza/")
     check(normalized == text,
           "  file riêng == bản deploy (trừ base)",
           "chỉ khác 1 dòng <base href>", "khác nội dung ngoài dòng base")
+
+
+def test_github_logo_asset():
+    """Ảnh GitHub do code vẽ ra: SVG hợp lệ, tự chứa, không phá polyglot."""
+    rel = "assets/github-mark.svg"
+    path = os.path.join(ROOT, rel)
+    check(os.path.isfile(path), "Tồn tại assets/github-mark.svg", "có", "thiếu file SVG")
+    if not os.path.isfile(path):
+        return
+    text = read(rel).decode("utf-8", "replace")
+    try:
+        node = ET.fromstring(text)
+        paths = [e for e in node.iter() if e.tag.endswith("path")]
+        ok = (node.tag.endswith("svg") and node.attrib.get("viewBox") == "0 0 24 24"
+              and len(paths) == 1 and paths[0].attrib.get("d", "").startswith("M12 ")
+              and paths[0].attrib.get("fill") == "#24292f")
+    except Exception as e:  # noqa: BLE001
+        ok = False
+    check(ok, "  SVG GitHub hợp lệ", "XML + viewBox + path + fill", "SVG hỏng: %s" % text[:80])
+    # xmlns="http://www.w3.org/2000/svg" chi la namespace XML, khong phai request mang.
+    stripped = re.sub(r'\sxmlns="http://www\.w3\.org/2000/svg"', '', text)
+    external = re.search(r'(?:xlink:)?href\s*=|https?://|<image|url\(', stripped, re.I)
+    check(not external,
+          "  SVG tự chứa, không gọi ảnh ngoài", "không dependency",
+          "có tham chiếu ngoài: %s" % (external.group(0) if external else "?"))
+    check(not any(x in text for x in ("]==]", "-->", "</script")),
+          "  SVG không phá comment Lua / thẻ script", "an toàn", "có ký tự nhạy cảm")
+
+    # Regression: bộ validate PHẢI bắt được lỗi CRC kiểu iTXt như 2 ảnh cũ.
+    good, why = png_is_valid(_tiny_valid_png())
+    check(good, "  bộ validate PNG nhận ảnh hợp lệ", why, "lỗi: %s" % why)
+    bad = bytearray(_tiny_valid_png())
+    bad[40] ^= 1  # lật 1 bit trong vùng dữ liệu -> CRC sẽ sai
+    bad_ok, bad_why = png_is_valid(bytes(bad))
+    check(not bad_ok, "  bộ validate PNG bắt được CRC sai", "đã bắt: %s" % bad_why,
+          "KHÔNG bắt được -> test vô dụng")
 
 
 def test_loadstring_target():
@@ -456,6 +562,7 @@ def print_links():
     print("  Trang 404           : " + PAGES_BASE + "404.html")
     print("  Trang dự án / menu  : " + PAGES_BASE + "menu/")
     print("  File 404 riêng      : " + PAGES_BASE + "site-not-found.html")
+    print("  Logo GitHub (SVG)   : " + PAGES_BASE + "assets/github-mark.svg")
     for n in SCRIPTS:
         print("  Script %-12s   : %s%s" % (n, PAGES_BASE, n))
     print("  LINK CHÍNH (số 1)   : " + PAGES_BASE + "premium1.js")
@@ -486,6 +593,7 @@ def main():
         test_html()
         test_no_embedded_code()
         test_standalone_404_file()
+        test_github_logo_asset()
         test_polyglot()
         test_inline_js()
         test_lua_syntax()

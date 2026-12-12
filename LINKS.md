@@ -16,9 +16,11 @@ loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/"))()
 `index.html` là file **polyglot**: vừa là HTML hợp lệ, vừa là Lua hợp lệ.
 Trình duyệt đọc HTML; `loadstring` thì bỏ qua HTML bằng long-comment Lua
 `--[==[ ... ]==]` rồi chạy đúng 1 dòng gọi lại `premium1.js`. Không hề nhúng
-đoạn mã obfuscate 116 KB vào trang. File gốc vẫn giữ nguyên ở
-[`site-not-found.html`](https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html),
-và có thể sinh lại `index.html` bằng `python3 tests/build_polyglot.py`.
+đoạn mã obfuscate 116 KB vào trang. File nguồn để sinh lại `index.html` là
+[`site-not-found.html`](https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html)
+(chạy `python3 tests/build_polyglot.py`); 2 ảnh PNG base64 bị hỏng CRC trong
+đoạn HTML gốc đã được thay bằng SVG tự vẽ ở
+[`assets/github-mark.svg`](https://mncuadaigmailcom.github.io/banana-cat/assets/github-mark.svg).
 
 Link script trực tiếp (vẫn dùng được):
 
@@ -39,7 +41,7 @@ python3 tests/test_pages.py --base https://mncuadaigmailcom.github.io/banana-cat
 | Trang chủ | <https://mncuadaigmailcom.github.io/banana-cat/> | Hiện trang "404 / Site not found" cho người ghé thăm |
 | Trang 404 | <https://mncuadaigmailcom.github.io/banana-cat/404.html> | GitHub Pages tự dùng cho path không tồn tại |
 | Trang dự án / menu | <https://mncuadaigmailcom.github.io/banana-cat/menu/> | Menu script, copy link, tự kiểm tra link |
-| File 404 riêng | <https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html> | `site-not-found.html` — chứa **nguyên vẹn** đoạn HTML bạn gửi, không sửa gì |
+| File 404 riêng | <https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html> | `site-not-found.html` — giữ cấu trúc đoạn HTML bạn gửi; đã thay 2 ảnh PNG lỗi bằng SVG |
 
 ## Link script (CDN)
 
@@ -70,5 +72,7 @@ Link raw dự phòng (lấy thẳng từ nhánh `main`):
 - Text `--[==[` đứng trước `<!DOCTYPE html>` có thể đẩy trình duyệt vào
   **quirks mode** (CSS của trang 404 khá đơn giản nên vẫn hiển thị ổn).
 - `.nojekyll` để Jekyll không xử lý lại `index.html`.
+- Logo GitHub dưới dòng *GitHub Status — @githubstatus* được vẽ bằng code trong
+  `assets/github-mark.svg` (không base64, không gọi ảnh ngoài), nên không còn lỗi ảnh hỏng.
 - GitHub Pages build từ nhánh `main` (`source: main /`). Các trang HTML có mặt
   online sau khi merge nhánh làm việc vào `main`.
