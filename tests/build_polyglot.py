@@ -8,6 +8,7 @@ Cung mot file, cung mot URL:
                   -> chay 1 dong goi lai premium1.js -> hien menu.
 
 KHONG nhet ma obfuscate 116 KB vao trang; chi co 1 dong loadstring.
+Logo GitHub la SVG tu ve (assets/github-mark.svg), thay 2 PNG base64 bi hong CRC.
 
 Chay:  python3 tests/build_polyglot.py
 Ket qua phai deterministic (chay lai ra dung y het).
@@ -78,6 +79,9 @@ def main():
     assert '<script type="text/plain">' in out, "thieu script an"
     assert "<h1>404</h1>" in out, "mat noi dung trang 404"
     assert "wearedevs.net/obfuscator" not in out, "khong duoc nhet payload"
+    assert "assets/github-mark.svg" in out, "thieu logo SVG"
+    assert "data:image/png;base64," not in out, "van con PNG base64 hong"
+    assert os.path.isfile(os.path.join(ROOT, "assets", "github-mark.svg")), "thieu file SVG"
 
     with open(TARGET, "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
