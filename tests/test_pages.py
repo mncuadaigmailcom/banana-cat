@@ -132,8 +132,12 @@ def test_http(base):
     check(status == 200 and body == read("404.html"), "GET /404.html khớp file",
           "đúng bytes", "status=%s / bytes=%d" % (status, len(body)))
     status, _, body = get(base, "/index.html")
-    check(body == read("404.html"), "index.html == 404.html",
-          "hai mặt tiền giống hệt nhau", "hai file khác nội dung")
+    check(status == 200 and body == read("index.html"), "GET /index.html khớp file",
+          "đúng bytes", "status=%s / bytes=%d" % (status, len(body)))
+    check(b"--[==[" in body and b'<script type="text/plain">' in body,
+          "GET / trả đúng file polyglot", "có cả phần Lua lẫn HTML", "index.html không phải polyglot")
+    check(read("404.html").startswith(b"<!DOCTYPE html>"),
+          "404.html vẫn là HTML thuần", "không dính comment Lua", "404.html bị đổi cấu trúc")
 
     status, _, body = get(base, "/khong-ton-tai-abc")
     if status == 404 and b"<h1>404</h1>" in body:
@@ -207,6 +211,98 @@ def test_html():
         check(not re.search(r'<script[^>]+src=["\'][^"\']*premium\d*\.js', text, re.I),
               "  không nạp Lua bằng <script>: %s" % rel,
               "an toàn", "SẼ LỖI SyntaxError trong trình duyệt")
+
+
+POLYGLOT_LOADER = ('return loadstring(game:HttpGet("' +
+                   "https://mncuadaigmailcom.github.io/banana-cat/" + 'premium1.js"))()')
+
+
+def _npm_ensure(pkg):
+    """Cài gói npm vào /tmp nếu chưa có (dùng cho test polyglot)."""
+    path = "/tmp/_polyglot/node_modules/" + pkg
+    if not os.path.exists(path):
+        try:
+            subprocess.run(["npm", "install", "--prefix", "/tmp/_polyglot", "--silent",
+                            "--no-audit", "--no-fund", pkg],
+                           capture_output=True, text=True, timeout=180)
+        except Exception:  # noqa: BLE001
+            pass
+    return path if os.path.exists(path) else None
+
+
+def test_polyglot():
+    """index.html vừa là HTML 404 giả, vừa là Lua hợp lệ (1 link, 2 hành vi)."""
+    text = read("index.html").decode("utf-8", "replace")
+
+    check(text.startswith("--[==[\n"), "  polyglot mở bằng long-comment Lua",
+          "đúng", "sai cấu trúc mở đầu")
+    check(text.count("--[==[") == 2 and text.count("]==]") == 2,
+          "  đúng 2 cặp comment Lua", "2 cặp", "có %d / %d" % (text.count("--[==["), text.count("]==]")))
+    check(text.rstrip().endswith("]==]"), "  polyglot kết thúc bằng ]==]", "đúng", "thiếu")
+    check('<script type="text/plain">' in text, "  phần Lua nằm trong script text/plain",
+          "trình duyệt không chạy JS", "sai type")
+    check(POLYGLOT_LOADER in text, "  đúng 1 lệnh loadstring premium1.js",
+          "đúng link", "sai lệnh loadstring")
+    check(text.count("return loadstring") == 1, "  chỉ 1 lệnh Lua được thực thi",
+          "1 lệnh", "có %d" % text.count("return loadstring"))
+    check("wearedevs.net/obfuscator" not in text and "?Be^l2" not in text,
+          "  không nhúng payload obfuscate", "sạch", "có mã obfuscate trong trang")
+    check("font-size: 0" in text and "font-size: 16px" in text,
+          "  giấu text lạ, khôi phục chữ trong .container", "có CSS", "thiếu CSS")
+    check(os.path.isfile(os.path.join(ROOT, ".nojekyll")), "  có .nojekyll",
+          "Jekyll không đụng vào file", "thiếu .nojekyll")
+
+    # 1) Parse như Lua 5.1 / Luau
+    lp = _npm_ensure("luaparse")
+    if not lp:
+        record("  parse Lua của index.html", "WARN", "không cài được luaparse")
+    else:
+        helper = "/tmp/_poly_lua_check.js"
+        with open(helper, "w", encoding="utf-8") as f:
+            f.write("const fs=require('fs'),p=require('%s');\n"
+                    "try{p.parse(fs.readFileSync(process.argv[2],'utf8'),{luaVersion:'5.1'});"
+                    "console.log('OK')}catch(e){console.log('ERR '+e.message);process.exit(1)}\n" % lp)
+        r = subprocess.run(["node", helper, os.path.join(ROOT, "index.html")],
+                           capture_output=True, text=True)
+        check(r.returncode == 0, "  parse Lua 5.1 của index.html",
+              "hợp lệ", (r.stdout + r.stderr).strip()[:200])
+
+    # 2) Render như HTML
+    jd = _npm_ensure("jsdom")
+    if not jd:
+        record("  render HTML của index.html", "WARN", "không cài được jsdom")
+    else:
+        helper = "/tmp/_poly_html_check.js"
+        with open(helper, "w", encoding="utf-8") as f:
+            f.write("""const fs=require('fs'),{JSDOM}=require('%s');
+const d=new JSDOM(fs.readFileSync(process.argv[2],'utf8')).window.document;
+const ok = d.title==='Site not found · GitHub Pages'
+  && d.querySelector('h1') && d.querySelector('h1').textContent==='404'
+  && d.body.textContent.includes("There isn't a GitHub Pages site here.")
+  && d.querySelector('script') && d.querySelector('script').getAttribute('type')==='text/plain'
+  && d.querySelectorAll('script').length===1;
+console.log(ok?'OK':'ERR render');
+process.exit(ok?0:1);
+""" % jd)
+        r = subprocess.run(["node", helper, os.path.join(ROOT, "index.html")],
+                           capture_output=True, text=True)
+        check(r.returncode == 0, "  render HTML của index.html",
+              "vẫn là trang 404 giả", (r.stdout + r.stderr).strip()[:200])
+
+    # 3) Generator chạy lại phải ra đúng nội dung hiện tại (deterministic)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("bp", os.path.join(ROOT, "tests", "build_polyglot.py"))
+        bp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bp)
+        rebuilt = bp.build(read("site-not-found.html").decode("utf-8"))
+        check(rebuilt == text, "  generator sinh lại khớp 100%",
+              "deterministic", "index.html lệch với build_polyglot.py")
+    except Exception as e:  # noqa: BLE001
+        record("  generator sinh lại khớp 100%", "WARN", "không kiểm tra được: %s" % e)
+
+    record("Polyglot (cảnh báo)", "WARN",
+           "View-source vẫn thấy dòng loadstring; text '--[==[' đứng trước DOCTYPE có thể đẩy trình duyệt vào quirks mode")
 
 
 def test_inline_js():
@@ -354,6 +450,8 @@ def test_loadstring_target():
 
 def print_links():
     print("\n== LINK TRANG WEB ==")
+    print("  ⭐ LINK 2-TRONG-1    : " + PAGES_BASE)
+    print("     loadstring       : loadstring(game:HttpGet(\"" + PAGES_BASE + "\"))()")
     print("  Trang chủ (404 giả) : " + PAGES_BASE)
     print("  Trang 404           : " + PAGES_BASE + "404.html")
     print("  Trang dự án / menu  : " + PAGES_BASE + "menu/")
@@ -388,6 +486,7 @@ def main():
         test_html()
         test_no_embedded_code()
         test_standalone_404_file()
+        test_polyglot()
         test_inline_js()
         test_lua_syntax()
         test_loadstring_target()
