@@ -41,6 +41,12 @@
     background: var(--panel); color: var(--muted); font-size: 13px;
   }
   .notice strong { color: var(--text); }
+  .featured {
+    margin: 0 0 26px; padding: 16px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--accent);
+  }
+  .featured h2 { margin: 0 0 8px; color: var(--accent); font-size: 15px; }
+  .featured .url { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #a5d6ff; overflow-wrap: anywhere; }
   h2 { font-size: 15px; margin: 30px 0 12px; font-weight: 600; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
   .card {
@@ -93,6 +99,16 @@
     (sẽ lỗi cú pháp trong trình duyệt) — nó chỉ là menu để lấy link và kiểm tra link còn sống.
   </div>
 
+  <div class="featured">
+    <h2>Link chính · script số 1</h2>
+    <p class="url" id="main-link">https://mncuadaigmailcom.github.io/banana-cat/premium1.js</p>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="copy-main" type="button">Sao chép link</button>
+      <button id="copy-main-cmd" type="button">Sao chép lệnh loadstring</button>
+    </div>
+    <code id="main-cmd">loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/premium1.js"))()</code>
+  </div>
+
   <h2>Danh sách script</h2>
   <div class="grid" id="cards"></div>
 
@@ -118,18 +134,28 @@
 (function () {
   "use strict";
 
-  // url: link tương đối để tự kiểm tra ngay trên site này.
-  // raw: link raw trên nhánh main, dùng cho loadstring(game:HttpGet(...))().
+  // Link script số 1 (premium1.js) là link chính, dùng tên miền GitHub Pages.
+  var PAGES = "https://mncuadaigmailcom.github.io/banana-cat/";
   var RAW = "https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/";
   var scripts = [
-    { name: "premium.js",  url: "../premium.js",  raw: RAW + "premium.js",  note: "Bản chính" },
-    { name: "premium1.js", url: "../premium1.js", raw: RAW + "premium1.js", note: "Bản 1" },
-    { name: "premium2.js", url: "../premium2.js", raw: RAW + "premium2.js", note: "Bản 2" }
+    { name: "premium.js",  url: "../premium.js",  live: PAGES + "premium.js",  raw: RAW + "premium.js",  note: "Bản gốc" },
+    { name: "premium1.js", url: "../premium1.js", live: PAGES + "premium1.js", raw: RAW + "premium1.js", note: "Bản 1 · LINK CHÍNH" },
+    { name: "premium2.js", url: "../premium2.js", live: PAGES + "premium2.js", raw: RAW + "premium2.js", note: "Bản 2" }
   ];
 
   var cards = document.getElementById("cards");
   var results = document.getElementById("results");
   var runBtn = document.getElementById("run");
+
+  // Link chính: script số 1 qua tên miền GitHub Pages.
+  var mainLink = PAGES + "premium1.js";
+  var mainCmd = 'loadstring(game:HttpGet("' + mainLink + '"))()';
+  document.getElementById("copy-main").addEventListener("click", function () {
+    copy(mainLink, this);
+  });
+  document.getElementById("copy-main-cmd").addEventListener("click", function () {
+    copy(mainCmd, this);
+  });
 
   function absolute(url) { return new URL(url, window.location.href).href; }
 
@@ -186,7 +212,7 @@
 
     var snippet = document.createElement("code");
     snippet.hidden = true;
-    snippet.textContent = 'loadstring(game:HttpGet("' + s.raw + '"))()';
+    snippet.textContent = 'loadstring(game:HttpGet("' + s.live + '"))()';
     toggle.addEventListener("click", function () {
       snippet.hidden = !snippet.hidden;
       toggle.textContent = snippet.hidden ? "Hiện lệnh load" : "Ẩn lệnh load";

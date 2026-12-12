@@ -315,10 +315,17 @@ def test_loadstring_target():
     menu = read("menu/index.html").decode("utf-8", "replace")
     check("loadstring(game:HttpGet(" in menu,
           "menu có sẵn lệnh loadstring", "có", "thiếu")
-    check(RAW_BASE in menu, "  menu dùng đúng base raw main", RAW_BASE, "sai base raw")
+    check(PAGES_BASE in menu, "  link chính dùng tên miền GitHub Pages", PAGES_BASE, "sai base")
+    check(RAW_BASE in menu, "  menu vẫn giữ base raw dự phòng", RAW_BASE, "sai base raw")
+    check(PAGES_BASE + "premium1.js" in menu and
+          'loadstring(game:HttpGet("' + PAGES_BASE + 'premium1.js"))()' in menu,
+          "  link chính = script số 1 (premium1.js)",
+          "đúng URL + lệnh loadstring", "sai link chính")
     for name in SCRIPTS:
-        # URL được ghép lúc chạy (RAW + tên file), nên kiểm tra cấu trúc ghép,
-        # không tìm chuỗi URL đầy đủ trong mã nguồn tĩnh.
+        # URL được ghép lúc chạy (PAGES/RAW + tên file), nên kiểm tra cấu trúc ghép.
+        check(bool(re.search(r'live:\s*PAGES\s*\+\s*"%s"' % re.escape(name), menu)),
+              "  menu chứa link Pages %s" % name,
+              "PAGES + %s" % name, "thiếu link Pages")
         check(bool(re.search(r'raw:\s*RAW\s*\+\s*"%s"' % re.escape(name), menu)),
               "  menu chứa link raw %s" % name,
               "RAW + %s" % name, "thiếu link raw")
@@ -353,7 +360,9 @@ def print_links():
     print("  File 404 riêng      : " + PAGES_BASE + "site-not-found.html")
     for n in SCRIPTS:
         print("  Script %-12s   : %s%s" % (n, PAGES_BASE, n))
-    print("  Lệnh loadstring     : loadstring(game:HttpGet(\"" + RAW_BASE + "premium1.js\"))()")
+    print("  LINK CHÍNH (số 1)   : " + PAGES_BASE + "premium1.js")
+    print("  Lệnh loadstring     : loadstring(game:HttpGet(\"" + PAGES_BASE + "premium1.js\"))()")
+    print("  Link raw dự phòng   : " + RAW_BASE + "premium1.js")
     print("  Repo                : https://github.com/mncuadaigmailcom/banana-cat")
     print("  Preview sandbox     : http://127.0.0.1:8000/  (cổng 8000)")
 

@@ -1,6 +1,21 @@
 # Link trang web
 
-Base GitHub Pages: `https://mncuadaigmailcom.github.io/banana-cat/`
+## ⭐ Hai link chính (chỉ cần nhớ 2 cái này)
+
+| Mục | Link |
+|---|---|
+| **Link giả 404** — người khác vào thấy "Site not found", không thấy code | <https://mncuadaigmailcom.github.io/banana-cat/> |
+| **Link script số 1** — lấy chạy `loadstring` thì hiện menu | <https://mncuadaigmailcom.github.io/banana-cat/premium1.js> |
+
+```lua
+loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/premium1.js"))()
+```
+
+Chạy test trực tiếp trên link thật (ở máy bạn, có mạng):
+
+```bash
+python3 tests/test_pages.py --base https://mncuadaigmailcom.github.io/banana-cat/
+```
 
 ## Trang
 
@@ -13,26 +28,19 @@ Base GitHub Pages: `https://mncuadaigmailcom.github.io/banana-cat/`
 
 ## Link script (CDN)
 
+Theo bạn 3 file là cùng một script (chỉ khác lần obfuscate), nên **`premium1.js` là link chính**; 2 link kia giữ lại để dự phòng.
+
 | File | Link | Obfuscator |
 |---|---|---|
 | `premium.js` | <https://mncuadaigmailcom.github.io/banana-cat/premium.js> | Luraph |
-| `premium1.js` | <https://mncuadaigmailcom.github.io/banana-cat/premium1.js> | WeAreDevs v1.0.0 |
+| **`premium1.js`** ⭐ | <https://mncuadaigmailcom.github.io/banana-cat/premium1.js> | WeAreDevs v1.0.0 |
 | `premium2.js` | <https://mncuadaigmailcom.github.io/banana-cat/premium2.js> | Luraph |
 
-Link raw (lấy thẳng từ nhánh `main`) — dùng cho executor:
+Link raw dự phòng (lấy thẳng từ nhánh `main`):
 
 - <https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/premium.js>
 - <https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/premium1.js>
 - <https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/premium2.js>
-
-Lệnh chạy thử (không cần dán mã obfuscate):
-
-```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/premium1.js"))()
-```
-
-> Link trong tin nhắn gốc bị lẫn markdown: phần chữ ghi `premium1.js` nhưng phần href
-> lại trỏ `premium.js`. Cả hai đều tồn tại; ở trên dùng `premium1.js` theo đúng phần chữ.
 
 ## Lưu ý
 
@@ -40,6 +48,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/mncuadaigmailcom/bana
   (fetch/`HttpGet`), không nhúng bằng `<script src>` trong trình duyệt.
 - Các trang HTML **không chứa nội dung script obfuscate**, chỉ tham chiếu bằng link.
   Kiểm chứng bằng `python3 tests/test_pages.py`.
-- GitHub Pages của repo build từ nhánh `main` (`source: main /`). Các trang thêm ở
-  nhánh làm việc chỉ xuất hiện online sau khi merge vào `main`. Riêng 3 link script
-  đã có sẵn trên `main` và hoạt động ngay.
+- Trang 404 chỉ giấu mặt tiền: ai có link `.js` vẫn mở ra thấy mã dạng chữ.
+  Muốn giấu thật thì phải để repo private hoặc đổi tên file.
+- GitHub Pages build từ nhánh `main` (`source: main /`). Các trang HTML có mặt
+  online sau khi merge nhánh làm việc vào `main`.
