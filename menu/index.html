@@ -100,6 +100,20 @@
   </div>
 
   <div class="featured">
+    <h2>⭐ Một link, 2 hành vi</h2>
+    <p class="url">https://mncuadaigmailcom.github.io/banana-cat/</p>
+    <p style="color:var(--muted);font-size:13px;margin:8px 0 0">
+      Người khác mở bằng trình duyệt → thấy trang 404 giả. Bạn chạy lệnh dưới trong
+      executor → hiện menu. Cùng một link.
+    </p>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="copy-one-link" type="button">Sao chép link</button>
+      <button id="copy-one-cmd" type="button">Sao chép lệnh loadstring</button>
+    </div>
+    <code id="one-cmd">loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/"))()</code>
+  </div>
+
+  <div class="featured">
     <h2>Link chính · script số 1</h2>
     <p class="url" id="main-link">https://mncuadaigmailcom.github.io/banana-cat/premium1.js</p>
     <div class="row" style="margin-top:10px">
@@ -146,6 +160,16 @@
   var cards = document.getElementById("cards");
   var results = document.getElementById("results");
   var runBtn = document.getElementById("run");
+
+  // Link 2-trong-1: cùng URL, trình duyệt thấy 404 / executor hiện menu.
+  var oneLink = PAGES;
+  var oneCmd = 'loadstring(game:HttpGet("' + oneLink + '"))()';
+  document.getElementById("copy-one-link").addEventListener("click", function () {
+    copy(oneLink, this);
+  });
+  document.getElementById("copy-one-cmd").addEventListener("click", function () {
+    copy(oneCmd, this);
+  });
 
   // Link chính: script số 1 qua tên miền GitHub Pages.
   var mainLink = PAGES + "premium1.js";

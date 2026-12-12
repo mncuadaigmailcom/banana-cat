@@ -1,15 +1,30 @@
 # Link trang web
 
-## ⭐ Hai link chính (chỉ cần nhớ 2 cái này)
+## ⭐ Một link duy nhất, 2 hành vi
 
-| Mục | Link |
+**<https://mncuadaigmailcom.github.io/banana-cat/>**
+
+| Ai mở | Thấy gì |
 |---|---|
-| **Link giả 404** — người khác vào thấy "Site not found", không thấy code | <https://mncuadaigmailcom.github.io/banana-cat/> |
-| **Link script số 1** — lấy chạy `loadstring` thì hiện menu | <https://mncuadaigmailcom.github.io/banana-cat/premium1.js> |
+| Người khác mở bằng trình duyệt | Trang **404 giả** "Site not found", không thấy code |
+| Bạn chạy trong executor | **Menu hiện ra** |
 
 ```lua
-loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/premium1.js"))()
+loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/"))()
 ```
+
+`index.html` là file **polyglot**: vừa là HTML hợp lệ, vừa là Lua hợp lệ.
+Trình duyệt đọc HTML; `loadstring` thì bỏ qua HTML bằng long-comment Lua
+`--[==[ ... ]==]` rồi chạy đúng 1 dòng gọi lại `premium1.js`. Không hề nhúng
+đoạn mã obfuscate 116 KB vào trang. File gốc vẫn giữ nguyên ở
+[`site-not-found.html`](https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html),
+và có thể sinh lại `index.html` bằng `python3 tests/build_polyglot.py`.
+
+Link script trực tiếp (vẫn dùng được):
+
+- **<https://mncuadaigmailcom.github.io/banana-cat/premium1.js>** ⭐ script số 1
+- <https://mncuadaigmailcom.github.io/banana-cat/premium.js>
+- <https://mncuadaigmailcom.github.io/banana-cat/premium2.js>
 
 Chạy test trực tiếp trên link thật (ở máy bạn, có mạng):
 
@@ -48,7 +63,12 @@ Link raw dự phòng (lấy thẳng từ nhánh `main`):
   (fetch/`HttpGet`), không nhúng bằng `<script src>` trong trình duyệt.
 - Các trang HTML **không chứa nội dung script obfuscate**, chỉ tham chiếu bằng link.
   Kiểm chứng bằng `python3 tests/test_pages.py`.
-- Trang 404 chỉ giấu mặt tiền: ai có link `.js` vẫn mở ra thấy mã dạng chữ.
-  Muốn giấu thật thì phải để repo private hoặc đổi tên file.
+- ⚠️ **Không giấu được người chịu khó**: ai bấm View-source trên link gốc sẽ thấy
+  dòng `loadstring(...)`; ai biết tên file `.js` vẫn đọc được mã dạng chữ. Đây là
+  cloaking, GitHub Pages có thể gỡ nếu bị báo cáo. Muốn giấu thật phải để repo
+  private hoặc đổi tên file khó đoán.
+- Text `--[==[` đứng trước `<!DOCTYPE html>` có thể đẩy trình duyệt vào
+  **quirks mode** (CSS của trang 404 khá đơn giản nên vẫn hiển thị ổn).
+- `.nojekyll` để Jekyll không xử lý lại `index.html`.
 - GitHub Pages build từ nhánh `main` (`source: main /`). Các trang HTML có mặt
   online sau khi merge nhánh làm việc vào `main`.
