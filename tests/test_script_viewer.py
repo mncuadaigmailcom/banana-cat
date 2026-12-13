@@ -44,6 +44,7 @@ UDim = {new=function(...) return {...} end}
 UDim2 = {new=function(...) return {...} end}
 Vector2 = {new=function(...) return {...} end}
 Color3 = {fromRGB=function(...) return {...} end}
+ColorSequence = {new=function(...) return {...} end}
 Enum = setmetatable({}, {__index=function(t,k)
     local e=setmetatable({}, {__index=function(_,x) return x end}); rawset(t,k,e); return e
 end})
@@ -88,6 +89,40 @@ class ScriptViewerTest(unittest.TestCase):
         self.assertEqual(self.g.copied, 'executed = true')
         self.assertEqual(self.g.savedName, 'script-viewer-output.txt')
         self.assertEqual(self.g.saved, self.g.copied)
+
+    def test_empty_state_and_decorations_do_not_capture_input(self):
+        self.assertFalse(self.o.HeaderBand.Active)
+        self.assertFalse(self.o.Accent.Active)
+        self.assertFalse(self.o.StatusBand.Active)
+        self.assertFalse(self.o.EmptyHint.Active)
+        self.load('print("hello")')
+        self.assertFalse(self.o.EmptyHint.Visible)
+        self.o.Url.Text = 'https://example.test/other'
+        self.assertTrue(self.o.EmptyHint.Visible)
+        self.assertIn('Chưa có nội dung', self.o.EmptyHint.Text)
+        self.g.response = self.lua.table_from({'StatusCode': 200, 'Body': ''})
+        self.g.click('Load')
+        self.assertTrue(self.o.EmptyHint.Visible)
+        self.assertIn('trống', self.o.EmptyHint.Text)
+        self.g.response = self.lua.table_from({'StatusCode': 200, 'Body': 'print(1)'})
+        self.g.click('Load')
+        self.assertFalse(self.o.EmptyHint.Visible)
+
+    def test_layout_controls_do_not_overlap_on_mobile(self):
+        for height in (220, 400):
+            self.o.Window.AbsoluteSize = self.lua.table_from({'X': 300, 'Y': height})
+            def bounds(obj):
+                return obj.Position[4], obj.Position[4] + obj.Size[4]
+            input_top, input_bottom = bounds(self.o.Url)
+            button_top, button_bottom = bounds(self.o.Load)
+            status_top, status_bottom = bounds(self.o.StatusBand)
+            header_top, header_bottom = bounds(self.o.OutputHeader)
+            scroll_top = self.o.Scroll.Position[4]
+            self.assertLessEqual(input_bottom, button_top)
+            self.assertLessEqual(button_bottom, status_top)
+            self.assertLessEqual(status_bottom, header_top)
+            self.assertLessEqual(header_bottom, scroll_top)
+            self.assertGreater(height + self.o.Scroll.Size[4], 0)
 
     def test_user_agent_controls_and_header(self):
         self.load()

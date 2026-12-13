@@ -99,11 +99,17 @@ local function outline(obj, color, transparency)
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, obj)
 end
 local colors = {
-    panel = Color3.fromRGB(17, 21, 35), surface = Color3.fromRGB(27, 32, 49),
-    input = Color3.fromRGB(12, 16, 29), border = Color3.fromRGB(62, 70, 97),
-    white = Color3.fromRGB(242, 244, 255), muted = Color3.fromRGB(145, 157, 184),
-    violet = Color3.fromRGB(124, 99, 241), mint = Color3.fromRGB(113, 231, 193),
+    panel = Color3.fromRGB(13, 19, 33), header = Color3.fromRGB(22, 31, 50),
+    surface = Color3.fromRGB(30, 42, 62), input = Color3.fromRGB(10, 17, 29),
+    border = Color3.fromRGB(69, 88, 112), white = Color3.fromRGB(239, 246, 255),
+    muted = Color3.fromRGB(151, 170, 191), violet = Color3.fromRGB(71, 129, 238),
+    mint = Color3.fromRGB(109, 225, 207), active = Color3.fromRGB(39, 91, 119),
 }
+local function gradient(obj, first, last, rotation)
+    create("UIGradient", {Color = ColorSequence.new(first, last), Rotation = rotation or 0}, obj)
+end
+local white = Color3.fromRGB(255, 255, 255)
+
 
 -- Bảng ở giữa màn hình, tự co theo viewport để dùng được cả trên điện thoại.
 local frame = create("Frame", {
@@ -112,8 +118,17 @@ local frame = create("Frame", {
     BackgroundColor3 = colors.panel, BorderSizePixel = 0, ClipsDescendants = true,
 }, gui)
 create("UISizeConstraint", {MaxSize = Vector2.new(760, 620)}, frame)
-round(frame, 14)
-outline(frame, colors.border, 0.2)
+round(frame, 16)
+outline(frame, colors.border, 0.18)
+gradient(frame, white, Color3.fromRGB(205, 223, 242), 90)
+-- Thanh tiêu đề và đường nhấn được tạo trước các nút để không cản thao tác.
+local headerBand = create("Frame", {Name = "HeaderBand", Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 0, 55), BackgroundColor3 = colors.header, BorderSizePixel = 0,
+    Active = false}, frame)
+local accent = create("Frame", {Name = "Accent", Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = colors.mint, BorderSizePixel = 0,
+    Active = false}, frame)
+gradient(accent, colors.mint, colors.violet, 0)
 local function label(container, name, text, position, size, fontSize, color, font)
     return create("TextLabel", {Name = name, BackgroundTransparency = 1, Text = text,
         Position = position, Size = size, TextColor3 = color or colors.white,
@@ -125,18 +140,22 @@ local function button(container, name, text, position, size, background)
         BackgroundColor3 = background or colors.surface, BorderSizePixel = 0, AutoButtonColor = true,
         TextColor3 = colors.white, Font = Enum.Font.GothamSemibold, TextSize = 12,
         TextTruncate = Enum.TextTruncate.AtEnd}, container)
-    round(b, 8)
+    round(b, 9)
     return b
 end
 
 local logo = create("TextLabel", {Name = "Logo", Text = "</>", Position = UDim2.new(0, 14, 0, 11),
     Size = UDim2.new(0, 34, 0, 34), BackgroundColor3 = colors.violet, BorderSizePixel = 0,
     TextColor3 = colors.white, Font = Enum.Font.Code, TextSize = 14}, frame)
-round(logo, 10)
-local title = label(frame, "Title", "SCRIPT VIEWER", UDim2.new(0, 58, 0, 8), UDim2.new(1, -150, 0, 22), 15, colors.white, Enum.Font.GothamBold)
-local subtitle = label(frame, "Subtitle", "XEM CODE  /  KHÔNG TỰ CHẠY", UDim2.new(0, 58, 0, 28), UDim2.new(1, -150, 0, 16), 10, colors.muted)
+round(logo, 11)
+gradient(logo, white, Color3.fromRGB(175, 238, 255), 35)
+outline(logo, Color3.fromRGB(166, 225, 255), 0.55)
+local title = label(frame, "Title", "SOURCE VIEWER", UDim2.new(0, 58, 0, 8), UDim2.new(1, -150, 0, 22), 15, colors.white, Enum.Font.GothamBold)
+local subtitle = label(frame, "Subtitle", "XEM NỘI DUNG  ·  KHÔNG TỰ CHẠY", UDim2.new(0, 58, 0, 28), UDim2.new(1, -150, 0, 16), 10, colors.muted)
 local minimize = button(frame, "Minimize", "–", UDim2.new(1, -84, 0, 11), UDim2.new(0, 30, 0, 30))
 local close = button(frame, "Close", "×", UDim2.new(1, -48, 0, 11), UDim2.new(0, 30, 0, 30))
+outline(minimize, colors.border, 0.4)
+outline(close, colors.border, 0.4)
 local separator = create("Frame", {Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 0, 1),
     BackgroundColor3 = colors.border, BackgroundTransparency = 0.55, BorderSizePixel = 0}, frame)
 
@@ -163,7 +182,9 @@ local uaToggle = button(frame, "UserAgentToggle", "UA", UDim2.new(1, -70, 0, 65)
 outline(uaToggle, colors.border, 0.35)
 local editingUA = false
 local function updateUAToggle()
-    uaToggle.Text = editingUA and "LINK" or (trim(uaBox.Text) ~= "" and "UA *" or "UA")
+    local configured = trim(uaBox.Text) ~= ""
+    uaToggle.Text = editingUA and "LINK" or (configured and "UA *" or "UA")
+    uaToggle.BackgroundColor3 = (editingUA or configured) and colors.active or colors.surface
 end
 uaToggle.MouseButton1Click:Connect(function()
     editingUA = not editingUA
@@ -177,21 +198,34 @@ local load = button(frame, "Load", "Tải code", UDim2.new(0, 14, 0, 112), UDim2
 local decode = button(frame, "Decode", "Base64", UDim2.new(0.25, 8, 0, 112), UDim2.new(0.25, -12, 0, 36))
 local copy = button(frame, "Copy", "Sao chép", UDim2.new(0.5, 2, 0, 112), UDim2.new(0.25, -12, 0, 36))
 local save = button(frame, "Save", "Lưu file", UDim2.new(0.75, -4, 0, 112), UDim2.new(0.25, -12, 0, 36))
+gradient(load, white, Color3.fromRGB(181, 224, 255), 0)
+outline(load, Color3.fromRGB(161, 204, 255), 0.55)
 outline(decode, colors.border, 0.35)
 outline(copy, colors.border, 0.35)
 outline(save, colors.border, 0.35)
-local status = label(frame, "Status", "Dán link rồi bấm Tải code.", UDim2.new(0, 16, 0, 153), UDim2.new(1, -32, 0, 20), 11, colors.muted)
+local statusBand = create("Frame", {Name = "StatusBand", Position = UDim2.new(0, 14, 0, 153),
+    Size = UDim2.new(1, -28, 0, 20), BackgroundColor3 = colors.surface,
+    BackgroundTransparency = 0.45, BorderSizePixel = 0, Active = false}, frame)
+round(statusBand, 6)
+local statusDot = create("Frame", {Name = "StatusDot", AnchorPoint = Vector2.new(0, 0.5),
+    Position = UDim2.new(0, 9, 0.5, 0), Size = UDim2.new(0, 6, 0, 6),
+    BackgroundColor3 = colors.mint, BorderSizePixel = 0, Active = false}, statusBand)
+round(statusDot, 4)
+local status = label(statusBand, "Status", "Dán link rồi bấm Tải code.",
+    UDim2.new(0, 22, 0, 0), UDim2.new(1, -29, 1, 0), 11, colors.muted)
 
 local outputHeader = create("Frame", {Name = "OutputHeader", Position = UDim2.new(0, 14, 0, 180),
     Size = UDim2.new(1, -28, 0, 30), BackgroundColor3 = colors.surface, BorderSizePixel = 0}, frame)
-round(outputHeader, 8)
+round(outputHeader, 9)
+outline(outputHeader, colors.border, 0.5)
 label(outputHeader, "OutputTitle", "CODE", UDim2.new(0, 10, 0, 0), UDim2.new(0, 45, 1, 0), 11, colors.mint, Enum.Font.GothamBold)
 local previous = button(outputHeader, "PreviousPage", "<", UDim2.new(1, -190, 0, 3), UDim2.new(0, 32, 0, 24))
 local pageBox = create("TextBox", {Name = "PageNumber", Text = "0", ClearTextOnFocus = true,
     Position = UDim2.new(1, -153, 0, 3), Size = UDim2.new(0, 50, 0, 24),
     BackgroundColor3 = colors.input, BorderSizePixel = 0, TextColor3 = colors.white,
     Font = Enum.Font.Code, TextSize = 12}, outputHeader)
-round(pageBox, 5)
+round(pageBox, 6)
+outline(pageBox, colors.border, 0.45)
 local pageTotal = label(outputHeader, "PageTotal", "/ 0", UDim2.new(1, -98, 0, 0),
     UDim2.new(0, 58, 1, 0), 11, colors.muted)
 local nextPage = button(outputHeader, "NextPage", ">", UDim2.new(1, -36, 0, 3), UDim2.new(0, 32, 0, 24))
@@ -200,7 +234,7 @@ local scroll = create("ScrollingFrame", {Name = "Scroll", Position = UDim2.new(0
     BorderSizePixel = 0, ScrollBarThickness = 8, ScrollBarImageColor3 = colors.violet,
     Active = true, ScrollingDirection = Enum.ScrollingDirection.Y,
     AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 20)}, frame)
-round(scroll, 8)
+round(scroll, 9)
 outline(scroll, colors.border, 0.45)
 -- TextLabel không nhận focus như TextBox, do đó thao tác vuốt đi tới ScrollingFrame.
 -- Tự xuống dòng theo chiều rộng màn hình; không thay đổi nội dung sao chép/lưu.
@@ -210,7 +244,11 @@ local preview = create("TextLabel", {Name = "Preview", Position = UDim2.new(0, 1
     TextWrapped = true, TextColor3 = Color3.fromRGB(211, 225, 225),
     Font = Enum.Font.Code, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top}, scroll)
-
+local emptyHint = create("TextLabel", {Name = "EmptyHint", Position = UDim2.new(0, 12, 0, 12),
+    Size = UDim2.new(1, -24, 0, 52), BackgroundTransparency = 1, Active = false,
+    Text = "Chưa có nội dung\nDán link phía trên và chọn Tải code để bắt đầu.",
+    TextColor3 = colors.muted, Font = Enum.Font.Gotham, TextSize = 12, TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, scroll)
 
 -- Trên màn hình ngang thấp, thu gọn phần đầu để chừa chỗ cho vùng cuộn.
 local function updateLayout()
@@ -222,6 +260,7 @@ local function updateLayout()
     minimize.Position = UDim2.new(1, -84, 0, compact and 4 or 11)
     close.Position = UDim2.new(1, -48, 0, compact and 4 or 11)
     separator.Position = UDim2.new(0, 0, 0, compact and 37 or 54)
+    headerBand.Size = UDim2.new(1, 0, 0, compact and 38 or 55)
     local inputY, inputHeight = compact and 42 or 65, compact and 32 or 38
     urlBox.Position = UDim2.new(0, 14, 0, inputY)
     uaBox.Position = UDim2.new(0, 14, 0, inputY)
@@ -237,8 +276,8 @@ local function updateLayout()
     for _, item in ipairs({load, decode, copy, save}) do
         item.Size = UDim2.new(0.25, -12, 0, buttonsHeight)
     end
-    status.Position = UDim2.new(0, 16, 0, compact and 111 or 153)
-    status.Size = UDim2.new(1, -32, 0, compact and 17 or 20)
+    statusBand.Position = UDim2.new(0, 14, 0, compact and 111 or 153)
+    statusBand.Size = UDim2.new(1, -28, 0, compact and 17 or 20)
     outputHeader.Position = UDim2.new(0, 14, 0, compact and 130 or 180)
     scroll.Position = UDim2.new(0, 14, 0, compact and 165 or 215)
     scroll.Size = UDim2.new(1, -28, 1, compact and -173 or -229)
@@ -263,6 +302,8 @@ local page, pages, resultPrefix = 0, 0, ""
 local function clearResult()
     content, page, pages = nil, 0, 0
     preview.Text = ""
+    emptyHint.Text = "Chưa có nội dung\nDán link phía trên và chọn Tải code để bắt đầu."
+    emptyHint.Visible = true
     pageBox.Text = "0"
     pageTotal.Text = "/ 0"
     scroll.CanvasPosition = Vector2.new(0, 0)
@@ -289,6 +330,8 @@ local function renderPage()
         if not valid or not length then snippet = snippet:gsub("[\128-\255]", "?") end
     end
     preview.Text = snippet
+    emptyHint.Visible = #content == 0
+    if #content == 0 then emptyHint.Text = "Nội dung tải về đang trống." end
     pageBox.Text = tostring(page)
     pageTotal.Text = "/ " .. tostring(pages)
     scroll.CanvasPosition = Vector2.new(0, 0)
