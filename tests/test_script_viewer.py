@@ -146,9 +146,38 @@ class ScriptViewerTest(unittest.TestCase):
                 self.assertLessEqual(start + button_width, width)
                 previous_end = start + button_width
 
-    def test_size_clipboard_and_fallback(self):
-        self.load('a' * (2 * 1024 * 1024 + 1))
-        self.assertIn('2 MB', self.o.Status.Text)
+    def test_over_old_limit_and_base64_guard(self):
+        self.assertIn('local MAX_BYTES = 2 * 1024 * 1024 * 1024', SOURCE)
+        data = 'a' * (2 * 1024 * 1024 + 1)
+        self.load(data)
+        self.assertIn('Đã tải', self.o.Status.Text)
+        self.g.click('Decode')
+        self.assertIn('2 MiB', self.o.Status.Text)
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, data)
+        self.g.click('Save')
+        self.assertEqual(self.g.saved, data)
+
+    def test_size_boundary_scaled_down(self):
+        # Same code path as the 2 GiB limit, but without allocating gigabytes.
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute(MOCK)
+        source = SOURCE.replace('local MAX_BYTES = 2 * 1024 * 1024 * 1024',
+                                'local MAX_BYTES = 8', 1)
+        lua.execute(source)
+        g = lua.globals()
+        g.objects.Url.Text = 'https://example.test/raw'
+        g.response = lua.table_from({'StatusCode': 200, 'Body': '12345678'})
+        g.click('Load')
+        self.assertEqual(g.objects.Preview.Text, '12345678')
+        g.response = lua.table_from({'StatusCode': 200, 'Body': '123456789'})
+        g.click('Load')
+        self.assertEqual(g.objects.Preview.Text, '')
+        self.assertIn('2 GiB', g.objects.Status.Text)
+        g.click('Copy')
+        self.assertIsNone(g.copied)
+
+    def test_clipboard_and_fallback(self):
         self.g.request = None
         self.g.httpBody = 'fallback'
         self.o.Url.Text = 'https://example.test/fallback'

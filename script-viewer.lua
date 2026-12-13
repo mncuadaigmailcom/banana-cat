@@ -1,6 +1,7 @@
 -- Script Viewer: tải và xem nội dung, KHÔNG thực thi script đã tải.
 -- Dùng cho link raw HTTP(S); chỉ giải Base64 khi bạn bấm nút tương ứng.
-local MAX_BYTES = 2 * 1024 * 1024
+local MAX_BYTES = 2 * 1024 * 1024 * 1024 -- 2 GiB; chỉ kiểm tra sau khi executor đã tải xong
+local MAX_BASE64_BYTES = 2 * 1024 * 1024 -- tránh tạo bảng giải mã quá lớn trong RAM
 local PREVIEW_BYTES = 24000
 
 local function trim(s)
@@ -8,6 +9,9 @@ local function trim(s)
 end
 
 local function decodeBase64(input)
+    if #input > MAX_BASE64_BYTES then
+        return nil, "Base64 chỉ hỗ trợ tối đa 2 MiB để tránh đầy RAM."
+    end
     local s = input:gsub("%s", "")
     if #s == 0 or #s % 4 ~= 0 or s:find("[^A-Za-z0-9+/=]") then
         return nil, "Nội dung không phải Base64 chuẩn."
@@ -55,7 +59,7 @@ local function fetch(url)
         if not ok then return nil, "Không thể tải link bằng HttpGet." end
     end
     if type(response) ~= "string" then return nil, "Máy chủ không trả về nội dung dạng chữ." end
-    if #response > MAX_BYTES then return nil, "Nội dung vượt giới hạn 2 MB." end
+    if #response > MAX_BYTES then return nil, "Nội dung vượt giới hạn 2 GiB." end
     return response
 end
 

@@ -6,18 +6,19 @@ File mới: [`script-viewer.lua`](script-viewer.lua). Đây là script Lua/Luau 
 
 1. Dán toàn bộ nội dung `script-viewer.lua` vào executor rồi chạy trong Roblox. Script thử `request`, `http_request`, `syn.request`, `http.request`, sau đó `game:HttpGet` nếu không có hàm request. Delta và executor khác chỉ dùng được nếu phiên bản đang dùng cung cấp API tương ứng; chưa kiểm thử trên thiết bị thật.
 2. Dán **link raw** HTTP/HTTPS (không phải trang HTML hiển thị code), bấm **Tải code**. Nội dung xuất hiện trong khung có thể cuộn ngang/dọc. Dùng nút **–** để thu nhỏ thành nút nổi và bấm nút đó để mở lại; **×** đóng hẳn giao diện.
-3. **Sao chép** hoặc **Lưu file** (tên `script-viewer-output.txt` trong workspace của executor) nếu executor hỗ trợ. Với nội dung hơn 24.000 byte, khung chỉ hiện một phần; hai nút này vẫn dùng toàn bộ nội dung. Giới hạn tải là 2 MiB, kiểm tra sau khi tải.
-4. **Base64** chỉ giải khi *toàn bộ nội dung tải về* là Base64 chuẩn; có thể bấm lại nếu có nhiều lớp Base64. Nếu không hợp lệ, nội dung cũ vẫn giữ nguyên. Không tự giải mã URL hay tự theo các link bên trong script.
+3. **Sao chép** hoặc **Lưu file** (tên `script-viewer-output.txt` trong workspace của executor) nếu executor hỗ trợ. Với nội dung hơn 24.000 byte, khung chỉ hiện một phần; hai nút này vẫn dùng toàn bộ nội dung. Giới hạn kích thước được phép là **2 GiB** (2.147.483.648 byte), kiểm tra sau khi executor tải xong. Đây không phải tải theo luồng: nội dung phải nằm trong RAM, nên file lớn có thể thất bại hoặc làm treo Roblox/executor trước khi kiểm tra; không đảm bảo tải được 2 GiB trên Delta hay thiết bị cụ thể.
+4. **Base64** chỉ giải khi *toàn bộ nội dung tải về* là Base64 chuẩn và không vượt **2 MiB** (để hạn chế dùng RAM); có thể bấm lại nếu có nhiều lớp Base64. Nếu không hợp lệ, nội dung cũ vẫn giữ nguyên. Không tự giải mã URL hay tự theo các link bên trong script.
 
-Link sau sẽ hoạt động khi file đã được đưa lên nhánh GitHub Pages đang xuất bản (hiện cấu hình là `main`):
+Link hiện tại trên nhánh làm việc:
 
 ```lua
-loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/script-viewer.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/arena/a85faf2a-banana-cat/script-viewer.lua"))()
 ```
 
 ## Giới hạn và an toàn
 
 - Nếu server trả code đã obfuscate/mã hóa, kết quả vẫn là code đã obfuscate/mã hóa. Base64 là mã hóa biểu diễn, không phải giải mật mã; không có công cụ chung bảo đảm lấy được mã gốc, tên biến hoặc nội dung được bảo vệ bằng khóa. Không vượt qua đăng nhập hay quyền truy cập.
 - HTML, loader, bytecode hay phản hồi lỗi giả (HTTP 200) cũng chỉ được hiển thị như nội dung nhận được; công cụ không tự tìm và thực thi script khác. Nhập link riêng tư có thể gửi token trong link đến máy chủ đó hoặc qua chuyển hướng; chỉ dùng link đáng tin cậy. Executor có thể tự thêm header hoặc theo redirect.
+- Clipboard và `writefile` của executor cũng có thể áp dụng giới hạn riêng hoặc cần thêm RAM/dung lượng đĩa. Với file lớn, nên tải bằng công cụ hỗ trợ streaming trên máy tính thay vì Roblox.
 - Nút **Lưu file** ghi đè `script-viewer-output.txt` nếu file đã tồn tại. Không chạy code lạ chỉ vì đã xem được nội dung.
 - Test giả lập: `PYTHONPATH=/path/to/lupa python3 tests/test_script_viewer.py` (cần Python package `lupa`). Test mô phỏng Roblox/executor, không thay thế kiểm thử Delta/Roblox thật.
