@@ -12,6 +12,7 @@ Kiểm tra: trang 404 giả, menu, link script, HTML, JS inline, cú pháp Lua.
 import argparse
 import base64
 import binascii
+import hashlib
 import html.parser
 import http.server
 import os
@@ -23,7 +24,6 @@ import sys
 import threading
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -168,6 +168,63 @@ def png_is_valid(raw):
     return True, "OK"
 
 
+def png_dimensions(raw):
+    w, h = struct.unpack(">II", raw[16:24])
+    return w, h
+
+
+def png_decode_rgba(raw):
+    """Giai ma PNG 8-bit RGBA khong interlace -> (w, h, [bytes hang])."""
+    w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", raw[16:29])
+    if (depth, ctype, interlace) != (8, 6, 0):
+        raise ValueError("chi ho tro 8-bit RGBA khong interlace")
+    p, idat = 8, b""
+    while p + 12 <= len(raw):
+        ln = struct.unpack(">I", raw[p:p + 4])[0]
+        tag = raw[p + 4:p + 8]
+        if tag == b"IDAT":
+            idat += raw[p + 8:p + 8 + ln]
+        p += 12 + ln
+        if tag == b"IEND":
+            break
+    dec = zlib.decompress(idat)
+    bpp, stride = 4, w * 4
+    rows, prev, pos = [], bytearray(stride), 0
+    for _ in range(h):
+        f = dec[pos]
+        pos += 1
+        line = bytearray(dec[pos:pos + stride])
+        pos += stride
+        for j in range(stride):
+            a = line[j - bpp] if j >= bpp else 0
+            b = prev[j]
+            c = prev[j - bpp] if j >= bpp else 0
+            if f == 1:
+                line[j] = (line[j] + a) & 255
+            elif f == 2:
+                line[j] = (line[j] + b) & 255
+            elif f == 3:
+                line[j] = (line[j] + (a + b) // 2) & 255
+            elif f == 4:
+                pp = a + b - c
+                pa, pb, pc = abs(pp - a), abs(pp - b), abs(pp - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[j] = (line[j] + pr) & 255
+        rows.append(bytes(line))
+        prev = line
+    return w, h, rows
+
+
+# SHA-256 cua 2 PNG nguyen ven lay tu trang 404 that cua GitHub Pages.
+# Bat cu thay doi nao (ke ca doi mau) cung phai lam test FAIL.
+LOGO_SHA256 = (
+    "96937ccb0471a83a845aaea1aac9b2ffef5cb758a1490120072c9e533a5d4b23",
+    "0dcc8ac11af1ceaac65474436ecd474827fe643dbf82133ef41922a7012dcc9a",
+)
+LOGO_SIZES = ((32, 32), (64, 64))
+LOGO_SOLID_COLOR = (195, 196, 197)  # #c3c4c5 - mau xam nhat cua logo that
+
+
 def test_http(base):
     status, headers, body = get(base, "/")
     text = body.decode("utf-8", "replace")
@@ -203,11 +260,15 @@ def test_http(base):
     check(status == 200 and b'id="cards"' in body and b'id="run"' in body,
           "GET /menu/ trả trang dự án", "OK", "status=%s" % status)
 
-    status, headers, body = get(base, "/assets/github-mark.svg")
-    ctype = next((v for k, v in headers.items() if k.lower() == "content-type"), "?")
-    check(status == 200 and body == read("assets/github-mark.svg") and "svg" in ctype.lower(),
-          "GET /assets/github-mark.svg", "%d bytes, %s" % (len(body), ctype),
-          "status=%s / bytes=%d / ctype=%s" % (status, len(body), ctype))
+    served_logos = re.findall(rb'data:image/png;base64,([A-Za-z0-9+/=]+)',
+                              text.encode("utf-8", "replace"))
+    check(len(served_logos) == 2 and all(png_is_valid(base64.b64decode(x))[0]
+                                        for x in served_logos),
+          "GET / trả đủ 2 logo PNG hợp lệ",
+          "1x + 2x, CRC/IDAT/IEND đều OK", "thiếu hoặc hỏng: %d ảnh" % len(served_logos))
+    status, _, gone = get(base, "/assets/github-mark.svg")
+    check(status == 404, "SVG tự vẽ cũ đã bị gỡ",
+          "không còn /assets/github-mark.svg", "vẫn trả status=%s" % status)
 
     lua_start = re.compile(rb"^\s*(--|local\s|return\s|do\s|function\s)")
     for name in SCRIPTS:
@@ -248,14 +309,14 @@ def test_html():
         m = re.search(r'<base\s+href="([^"]+)"', text, re.I)
         if m:
             href = m.group(1)
-            # site-not-found.html giữ cấu trúc code gốc; 2 PNG base64 bị hỏng
-            # CRC đã được thay bằng assets/github-mark.svg. Bản deploy đổi base.
+            # site-not-found.html giữ nguyên cấu trúc HTML bạn gửi; chỉ sửa lại
+            # phần base64 bị rớt 111 byte. Bản deploy đổi base sang /banana-cat/.
             expected = "taodepza" if rel == "site-not-found.html" else "banana-cat"
             check(expected in href, "  <base href> %s" % rel,
                   "đúng kỳ vọng (%s)" % href, "sai base: %s" % href)
             if expected == "taodepza":
                 record("  <base href> file riêng (cảnh báo)", "WARN",
-                       "giữ base gốc /taodepza/; ảnh PNG lỗi đã thay bằng SVG tự tạo")
+                       "giữ base gốc /taodepza/ theo đúng đoạn HTML bạn gửi")
 
         for img in re.findall(r'data:image/png;base64,([A-Za-z0-9+/=]+)', text):
             try:
@@ -267,12 +328,16 @@ def test_html():
                   "PNG hợp lệ (%s)" % why, "PNG hỏng: %s" % why)
 
         if rel in ("404.html", "index.html", "site-not-found.html"):
-            check("data:image/png;base64," not in text,
-                  "  không còn PNG base64 lỗi: %s" % rel,
-                  "đã thay bằng SVG", "vẫn nhúng data: PNG (dễ hỏng CRC)")
-            check("assets/github-mark.svg" in text and 'class="logo"' in text,
-                  "  logo GitHub bằng SVG: %s" % rel,
-                  "có ảnh tự tạo", "thiếu logo SVG")
+            check("github-mark.svg" not in text and "#24292f" not in text,
+                  "  không còn SVG tự vẽ / màu đen đậm: %s" % rel,
+                  "dùng đúng ảnh gốc GitHub", "vẫn dính SVG hoặc màu #24292f")
+            check(text.count("data:image/png;base64,") == 2
+                  and 'class="logo logo-img-1x"' in text
+                  and 'class="logo logo-img-2x"' in text
+                  and ".logo-img-2x { display: none; }" in text
+                  and "min-device-pixel-ratio: 2" in text,
+                  "  đúng 2 logo PNG + media query retina: %s" % rel,
+                  "1x/2x như trang 404 thật", "thiếu logo 1x/2x hoặc media query")
 
         check(not re.search(r'<script[^>]+src=["\'][^"\']*premium\d*\.js', text, re.I),
               "  không nạp Lua bằng <script>: %s" % rel,
@@ -317,8 +382,15 @@ def test_polyglot():
           "  giấu text lạ, khôi phục chữ trong .container", "có CSS", "thiếu CSS")
     check(os.path.isfile(os.path.join(ROOT, ".nojekyll")), "  có .nojekyll",
           "Jekyll không đụng vào file", "thiếu .nojekyll")
-    check("assets/github-mark.svg" in text and "data:image/png;base64," not in text,
-          "  polyglot dùng logo SVG, không còn PNG hỏng", "sạch", "vẫn dính base64 PNG")
+    check("github-mark.svg" not in text and text.count("data:image/png;base64,") == 2,
+          "  polyglot dùng đúng 2 PNG gốc của GitHub",
+          "không còn SVG tự vẽ", "sai logo (còn SVG hoặc thiếu 1 trong 2 PNG)")
+    for i, b64 in enumerate(re.findall(r"data:image/png;base64,([A-Za-z0-9+/=]+)", text), 1):
+        try:
+            ok, why = png_is_valid(base64.b64decode(b64, validate=True))
+        except Exception as e:  # noqa: BLE001
+            ok, why = False, str(e)
+        check(ok, "  PNG %d trong polyglot nguyên vẹn" % i, why, "hỏng: %s" % why)
 
     # 1) Parse như Lua 5.1 / Luau
     lp = _npm_ensure("luaparse")
@@ -455,7 +527,7 @@ RAW_BASE = "https://raw.githubusercontent.com/mncuadaigmailcom/banana-cat/main/"
 
 
 def test_standalone_404_file():
-    """File riêng chứa cấu trúc HTML 404, đã thay 2 PNG lỗi bằng SVG."""
+    """File riêng giữ nguyên HTML bạn gửi, chỉ sửa lại phần base64 bị rớt."""
     path = os.path.join(ROOT, "site-not-found.html")
     check(os.path.isfile(path), "Tồn tại file riêng site-not-found.html",
           "có", "thiếu file")
@@ -466,10 +538,12 @@ def test_standalone_404_file():
           and "There isn't a GitHub Pages site here." in text
           and "<title>Site not found · GitHub Pages</title>" in text,
           "  nội dung đúng trang 404 GitHub Pages", "đầy đủ", "thiếu nội dung")
-    check(text.count("assets/github-mark.svg") == 1 and "<img" in text
-          and "data:image/png;base64," not in text,
-          "  logo GitHub = SVG tự tạo (bỏ 2 PNG hỏng)",
-          "1 ảnh SVG, không còn base64", "vẫn dính PNG base64 / thiếu SVG")
+    check(text.count("data:image/png;base64,") == 2
+          and 'class="logo logo-img-1x"' in text
+          and 'class="logo logo-img-2x"' in text
+          and "github-mark.svg" not in text,
+          "  logo = đúng 2 PNG gốc (1x/2x) của GitHub",
+          "giữ nguyên cấu trúc bản gốc", "vẫn dính SVG / sai số ảnh")
     normalized = read("404.html").decode("utf-8", "replace").replace("/banana-cat/", "/taodepza/")
     check(normalized == text,
           "  file riêng == bản deploy (trừ base)",
@@ -477,32 +551,41 @@ def test_standalone_404_file():
 
 
 def test_github_logo_asset():
-    """Ảnh GitHub do code vẽ ra: SVG hợp lệ, tự chứa, không phá polyglot."""
-    rel = "assets/github-mark.svg"
-    path = os.path.join(ROOT, rel)
-    check(os.path.isfile(path), "Tồn tại assets/github-mark.svg", "có", "thiếu file SVG")
-    if not os.path.isfile(path):
-        return
-    text = read(rel).decode("utf-8", "replace")
-    try:
-        node = ET.fromstring(text)
-        paths = [e for e in node.iter() if e.tag.endswith("path")]
-        ok = (node.tag.endswith("svg") and node.attrib.get("viewBox") == "0 0 24 24"
-              and len(paths) == 1 and paths[0].attrib.get("d", "").startswith("M12 ")
-              and paths[0].attrib.get("fill") == "#24292f")
-    except Exception as e:  # noqa: BLE001
-        ok = False
-    check(ok, "  SVG GitHub hợp lệ", "XML + viewBox + path + fill", "SVG hỏng: %s" % text[:80])
-    # xmlns="http://www.w3.org/2000/svg" chi la namespace XML, khong phai request mang.
-    stripped = re.sub(r'\sxmlns="http://www\.w3\.org/2000/svg"', '', text)
-    external = re.search(r'(?:xlink:)?href\s*=|https?://|<image|url\(', stripped, re.I)
-    check(not external,
-          "  SVG tự chứa, không gọi ảnh ngoài", "không dependency",
-          "có tham chiếu ngoài: %s" % (external.group(0) if external else "?"))
-    check(not any(x in text for x in ("]==]", "-->", "</script")),
-          "  SVG không phá comment Lua / thẻ script", "an toàn", "có ký tự nhạy cảm")
+    """Logo phải ĐÚNG TỪNG BYTE ảnh 404 thật, không phải ảnh vẽ lại."""
+    for rel in ("site-not-found.html", "404.html", "index.html"):
+        text = read(rel).decode("utf-8", "replace")
+        uris = re.findall(r"data:image/png;base64,([A-Za-z0-9+/=]+)", text)
+        check(len(uris) == 2, "  %s có 2 logo PNG" % rel,
+              "1x + 2x", "có %d (cần đúng 2)" % len(uris))
+        for i, (b64, sha, size) in enumerate(zip(uris, LOGO_SHA256, LOGO_SIZES), 1):
+            try:
+                raw = base64.b64decode(b64, validate=True)
+            except Exception as e:  # noqa: BLE001
+                check(False, "  %s logo %d base64" % (rel, i), "", "lỗi: %s" % e)
+                continue
+            check(hashlib.sha256(raw).hexdigest() == sha,
+                  "  %s logo %d đúng byte ảnh GitHub" % (rel, i),
+                  "SHA-256 khớp bản gốc", "KHÁC byte -> không còn giống 100%")
+            ok, why = png_is_valid(raw)
+            check(ok, "  %s logo %d PNG hợp lệ" % (rel, i), why, "hỏng: %s" % why)
+            check(png_dimensions(raw) == size,
+                  "  %s logo %d đúng %dx%d" % ((rel, i) + size),
+                  "%dx%d" % size, "sai kích thước %s" % (png_dimensions(raw),))
 
-    # Regression: bộ validate PHẢI bắt được lỗi CRC kiểu iTXt như 2 ảnh cũ.
+    # Màu pixel đặc của logo thật = #c3c4c5, KHÔNG phải #24292f (lỗi PR #3).
+    first = re.findall(r"data:image/png;base64,([A-Za-z0-9+/=]+)",
+                       read("site-not-found.html").decode("utf-8", "replace"))[0]
+    w, h, rows = png_decode_rgba(base64.b64decode(first))
+    solids = {tuple(rows[y][x * 4:x * 4 + 3])
+              for y in range(h) for x in range(w) if rows[y][x * 4 + 3] == 255}
+    check(solids == {LOGO_SOLID_COLOR},
+          "  màu logo = #c3c4c5 (xám nhạt như bản gốc)",
+          "đúng RGB%s" % (LOGO_SOLID_COLOR,),
+          "sai màu: %s (PR #3 dùng #24292f quá đậm)" % sorted(solids)[:4])
+    check("24292f" not in read("index.html").decode("utf-8", "replace").lower(),
+          "  không còn màu #24292f đậm", "đã gỡ", "vẫn dính màu đen đậm")
+
+    # Regression: bộ validate PHẢI bắt được kiểu lỗi của 2 ảnh cũ.
     good, why = png_is_valid(_tiny_valid_png())
     check(good, "  bộ validate PNG nhận ảnh hợp lệ", why, "lỗi: %s" % why)
     bad = bytearray(_tiny_valid_png())
@@ -510,6 +593,11 @@ def test_github_logo_asset():
     bad_ok, bad_why = png_is_valid(bytes(bad))
     check(not bad_ok, "  bộ validate PNG bắt được CRC sai", "đã bắt: %s" % bad_why,
           "KHÔNG bắt được -> test vô dụng")
+    truncated = bytearray(base64.b64decode(first))
+    del truncated[449:449 + 111]  # mô phỏng đúng lỗi rớt 111 byte metadata iTXt
+    t_ok, t_why = png_is_valid(bytes(truncated))
+    check(not t_ok, "  bộ validate bắt được lỗi rớt 111 byte metadata",
+          "đã bắt: %s" % t_why, "KHÔNG bắt được -> lỗi cũ có thể quay lại")
 
 
 def test_loadstring_target():
@@ -562,7 +650,7 @@ def print_links():
     print("  Trang 404           : " + PAGES_BASE + "404.html")
     print("  Trang dự án / menu  : " + PAGES_BASE + "menu/")
     print("  File 404 riêng      : " + PAGES_BASE + "site-not-found.html")
-    print("  Logo GitHub (SVG)   : " + PAGES_BASE + "assets/github-mark.svg")
+    print("  Logo GitHub         : 2 PNG gốc 32px/64px nhúng inline (đúng byte bản 404 thật)")
     for n in SCRIPTS:
         print("  Script %-12s   : %s%s" % (n, PAGES_BASE, n))
     print("  LINK CHÍNH (số 1)   : " + PAGES_BASE + "premium1.js")

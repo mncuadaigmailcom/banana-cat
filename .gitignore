@@ -1,2 +1,5 @@
 __pycache__/
 *.py[cod]
+
+# Anh so sanh tao tam de xem, khong day len Git
+logo-comparison.png
