@@ -1,0 +1,23 @@
+# Script Viewer
+
+File mới: [`script-viewer.lua`](script-viewer.lua). Đây là script Lua/Luau có giao diện để xem **nội dung máy chủ trả về**, không tự thực thi nội dung đó.
+
+## Sử dụng
+
+1. Dán toàn bộ nội dung `script-viewer.lua` vào executor rồi chạy trong Roblox. Script thử `request`, `http_request`, `syn.request`, `http.request`, sau đó `game:HttpGet` nếu không có hàm request. Delta và executor khác chỉ dùng được nếu phiên bản đang dùng cung cấp API tương ứng; chưa kiểm thử trên thiết bị thật.
+2. Dán **link raw** HTTP/HTTPS (không phải trang HTML hiển thị code), bấm **Tải code**. Nội dung xuất hiện trong khung có thể cuộn ngang/dọc.
+3. **Sao chép** hoặc **Lưu file** (tên `script-viewer-output.txt` trong workspace của executor) nếu executor hỗ trợ. Với nội dung hơn 24.000 byte, khung chỉ hiện một phần; hai nút này vẫn dùng toàn bộ nội dung. Giới hạn tải là 2 MiB, kiểm tra sau khi tải.
+4. **Base64** chỉ giải khi *toàn bộ nội dung tải về* là Base64 chuẩn; có thể bấm lại nếu có nhiều lớp Base64. Nếu không hợp lệ, nội dung cũ vẫn giữ nguyên. Không tự giải mã URL hay tự theo các link bên trong script.
+
+Link sau sẽ hoạt động khi file đã được đưa lên nhánh GitHub Pages đang xuất bản (hiện cấu hình là `main`):
+
+```lua
+loadstring(game:HttpGet("https://mncuadaigmailcom.github.io/banana-cat/script-viewer.lua"))()
+```
+
+## Giới hạn và an toàn
+
+- Nếu server trả code đã obfuscate/mã hóa, kết quả vẫn là code đã obfuscate/mã hóa. Base64 là mã hóa biểu diễn, không phải giải mật mã; không có công cụ chung bảo đảm lấy được mã gốc, tên biến hoặc nội dung được bảo vệ bằng khóa. Không vượt qua đăng nhập hay quyền truy cập.
+- HTML, loader, bytecode hay phản hồi lỗi giả (HTTP 200) cũng chỉ được hiển thị như nội dung nhận được; công cụ không tự tìm và thực thi script khác. Nhập link riêng tư có thể gửi token trong link đến máy chủ đó hoặc qua chuyển hướng; chỉ dùng link đáng tin cậy. Executor có thể tự thêm header hoặc theo redirect.
+- Nút **Lưu file** ghi đè `script-viewer-output.txt` nếu file đã tồn tại. Không chạy code lạ chỉ vì đã xem được nội dung.
+- Test giả lập: `PYTHONPATH=/path/to/lupa python3 tests/test_script_viewer.py` (cần Python package `lupa`). Test mô phỏng Roblox/executor, không thay thế kiểm thử Delta/Roblox thật.

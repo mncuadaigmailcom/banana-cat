@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Integration tests of the standalone Lua script using a mocked Roblox UI.
+Requires `pip install lupa`; no real Roblox/executor calls are made.
+"""
+from pathlib import Path
+import unittest
+from lupa import LuaRuntime
+
+SOURCE = (Path(__file__).resolve().parents[1] / 'script-viewer.lua').read_text()
+MOCK = r'''
+objects = {}
+local function signal()
+    local s = {listeners = {}}
+    function s:Connect(f) table.insert(self.listeners, f) end
+    function s:Fire(...) for _, f in ipairs(self.listeners) do f(...) end end
+    return s
+end
+Instance = {}
+function Instance.new(kind)
+    local data = {ClassName=kind, MouseButton1Click=signal(), TextBounds={X=80,Y=100},
+        AbsoluteSize={X=500,Y=300}, changes={}}
+    local obj = {}
+    function data:GetPropertyChangedSignal(key)
+        self.changes[key] = self.changes[key] or signal()
+        return self.changes[key]
+    end
+    function data:FindFirstChild(name) return nil end
+    function data:Destroy() self.destroyed = true end
+    setmetatable(obj, {
+        __index=function(_, k) return data[k] end,
+        __newindex=function(_, k, v)
+            data[k]=v
+            if k=='Name' then objects[v]=obj end
+            if data.changes[k] then data.changes[k]:Fire() end
+        end
+    })
+    return obj
+end
+UDim = {new=function(...) return {...} end}
+UDim2 = {new=function(...) return {...} end}
+Vector2 = {new=function(...) return {...} end}
+Color3 = {fromRGB=function(...) return {...} end}
+Enum = setmetatable({}, {__index=function(t,k)
+    local e=setmetatable({}, {__index=function(_,x) return x end}); rawset(t,k,e); return e
+end})
+local core = Instance.new('CoreGui')
+local players = {LocalPlayer={WaitForChild=function() return core end}}
+game = {GetService=function(_, name) if name=='Players' then return players else return core end end,
+    HttpGet=function(_, url) if httpError then error('network') end return httpBody end}
+function request(opts)
+    requested = opts.Url
+    if changeDuringRequest then objects.Url.Text = 'https://changed.test/' end
+    if requestError then error('network') end
+    return response
+end
+function setclipboard(value) copied = value end
+function writefile(name, value) savedName=name; saved=value end
+function click(name) objects[name].MouseButton1Click:Fire() end
+'''
+
+
+class ScriptViewerTest(unittest.TestCase):
+    def setUp(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(MOCK)
+        self.lua.execute(SOURCE)
+        self.g = self.lua.globals()
+        self.o = self.g.objects
+
+    def load(self, body='print("hello")', status=200):
+        self.g.response = self.lua.table_from({'StatusCode': status, 'Body': body})
+        self.o.Url.Text = ' https://example.test/raw '
+        self.g.click('Load')
+
+    def test_load_copy_save_and_no_execution(self):
+        self.load('executed = true')
+        self.assertEqual(self.g.requested, 'https://example.test/raw')
+        self.assertEqual(self.o.Preview.Text, 'executed = true')
+        self.assertIsNone(self.g.executed)
+        self.g.click('Copy'); self.g.click('Save')
+        self.assertEqual(self.g.copied, 'executed = true')
+        self.assertEqual(self.g.savedName, 'script-viewer-output.txt')
+        self.assertEqual(self.g.saved, self.g.copied)
+
+    def test_long_content_is_fully_copied(self):
+        data = 'a' * 25000
+        self.load(data)
+        self.assertEqual(len(self.o.Preview.Text), 24000)
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, data)
+
+    def test_base64_and_invalid_preserves_original(self):
+        self.load('cHJpbnQoIk9LIik=')
+        self.g.click('Decode')
+        self.assertEqual(self.o.Preview.Text, 'print("OK")')
+        self.g.click('Decode')
+        self.assertEqual(self.o.Preview.Text, 'print("OK")')
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, 'print("OK")')
+        for invalid in ['Y===', 'YQ=A', 'YQ==YQ==', 'YR==', 'YWJ=', 'YWJj!', '']:
+            self.load(invalid)
+            self.g.click('Decode')
+            self.assertEqual(self.o.Preview.Text, invalid)
+            self.assertIn('Base64', self.o.Status.Text)
+
+    def test_failure_and_changed_url_clear_old_content(self):
+        self.load()
+        self.o.Url.Text = 'not a link'
+        self.g.click('Load'); self.g.click('Copy')
+        self.assertEqual(self.o.Preview.Text, '')
+        self.assertIsNone(self.g.copied)
+        self.load('error page', 404)
+        self.assertIn('404', self.o.Status.Text)
+        self.g.requestError = True
+        self.load()
+        self.assertIn('request', self.o.Status.Text)
+        self.g.requestError = False
+        self.g.changeDuringRequest = True
+        self.load()
+        self.assertEqual(self.o.Preview.Text, '')
+        self.assertIn('Link', self.o.Status.Text)
+
+    def test_size_clipboard_and_fallback(self):
+        self.load('a' * (2 * 1024 * 1024 + 1))
+        self.assertIn('2 MB', self.o.Status.Text)
+        self.g.request = None
+        self.g.httpBody = 'fallback'
+        self.o.Url.Text = 'https://example.test/fallback'
+        self.g.click('Load')
+        self.assertEqual(self.o.Preview.Text, 'fallback')
+        self.g.setclipboard = None; self.g.writefile = None
+        self.g.click('Copy'); self.assertIn('clipboard', self.o.Status.Text)
+        self.g.click('Save'); self.assertIn('writefile', self.o.Status.Text)
+        self.g.httpError = True
+        self.g.click('Load'); self.assertIn('HttpGet', self.o.Status.Text)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
