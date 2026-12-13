@@ -5,7 +5,7 @@ File mới: [`script-viewer.lua`](script-viewer.lua). Đây là script Lua/Luau 
 ## Sử dụng
 
 1. Dán toàn bộ nội dung `script-viewer.lua` vào executor rồi chạy trong Roblox. Script thử `request`, `http_request`, `syn.request`, `http.request`, sau đó `game:HttpGet` nếu không có hàm request. Delta và executor khác chỉ dùng được nếu phiên bản đang dùng cung cấp API tương ứng; chưa kiểm thử trên thiết bị thật.
-2. Dán **link raw** HTTP/HTTPS (không phải trang HTML hiển thị code), bấm **Tải code**. Nội dung xuất hiện trong khung có thể cuộn ngang/dọc.
+2. Dán **link raw** HTTP/HTTPS (không phải trang HTML hiển thị code), bấm **Tải code**. Nội dung xuất hiện trong khung có thể cuộn ngang/dọc. Dùng nút **–** để thu nhỏ thành nút nổi và bấm nút đó để mở lại; **×** đóng hẳn giao diện.
 3. **Sao chép** hoặc **Lưu file** (tên `script-viewer-output.txt` trong workspace của executor) nếu executor hỗ trợ. Với nội dung hơn 24.000 byte, khung chỉ hiện một phần; hai nút này vẫn dùng toàn bộ nội dung. Giới hạn tải là 2 MiB, kiểm tra sau khi tải.
 4. **Base64** chỉ giải khi *toàn bộ nội dung tải về* là Base64 chuẩn; có thể bấm lại nếu có nhiều lớp Base64. Nếu không hợp lệ, nội dung cũ vẫn giữ nguyên. Không tự giải mã URL hay tự theo các link bên trong script.
 

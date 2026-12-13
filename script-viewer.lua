@@ -80,47 +80,101 @@ end
 local function round(obj, radius)
     create("UICorner", {CornerRadius = UDim.new(0, radius)}, obj)
 end
-local frame = create("Frame", {
-    Name = "Window", Size = UDim2.new(0.92, 0, 0.82, 0), Position = UDim2.new(0.04, 0, 0.09, 0),
-    BackgroundColor3 = Color3.fromRGB(23, 27, 38), BorderSizePixel = 0,
-}, gui)
-create("UISizeConstraint", {MaxSize = Vector2.new(800, 620), MinSize = Vector2.new(280, 300)}, frame)
-round(frame, 10)
-local function label(text, position, size, fontSize)
-    return create("TextLabel", {BackgroundTransparency = 1, Text = text, Position = position, Size = size,
-        TextColor3 = Color3.fromRGB(225, 232, 244), Font = Enum.Font.Gotham,
-        TextSize = fontSize or 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd}, frame)
+local function outline(obj, color, transparency)
+    create("UIStroke", {Color = color, Transparency = transparency or 0, Thickness = 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, obj)
 end
-label("SCRIPT VIEWER", UDim2.new(0, 14, 0, 8), UDim2.new(1, -65, 0, 30), 18)
-local function button(name, text, position, size)
+local colors = {
+    panel = Color3.fromRGB(17, 21, 35), surface = Color3.fromRGB(27, 32, 49),
+    input = Color3.fromRGB(12, 16, 29), border = Color3.fromRGB(62, 70, 97),
+    white = Color3.fromRGB(242, 244, 255), muted = Color3.fromRGB(145, 157, 184),
+    violet = Color3.fromRGB(124, 99, 241), mint = Color3.fromRGB(113, 231, 193),
+}
+
+-- Bảng ở giữa màn hình, tự co theo viewport để dùng được cả trên điện thoại.
+local frame = create("Frame", {
+    Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
+    Size = UDim2.new(0.94, 0, 0.90, 0), Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundColor3 = colors.panel, BorderSizePixel = 0, ClipsDescendants = true,
+}, gui)
+create("UISizeConstraint", {MaxSize = Vector2.new(760, 620)}, frame)
+round(frame, 14)
+outline(frame, colors.border, 0.2)
+local function label(container, name, text, position, size, fontSize, color, font)
+    return create("TextLabel", {Name = name, BackgroundTransparency = 1, Text = text,
+        Position = position, Size = size, TextColor3 = color or colors.white,
+        Font = font or Enum.Font.Gotham, TextSize = fontSize or 14,
+        TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd}, container)
+end
+local function button(container, name, text, position, size, background)
     local b = create("TextButton", {Name = name, Text = text, Position = position, Size = size,
-        BackgroundColor3 = Color3.fromRGB(56, 88, 153), BorderSizePixel = 0,
-        TextColor3 = Color3.fromRGB(255, 255, 255), Font = Enum.Font.Gotham, TextSize = 13}, frame)
-    round(b, 6)
+        BackgroundColor3 = background or colors.surface, BorderSizePixel = 0, AutoButtonColor = true,
+        TextColor3 = colors.white, Font = Enum.Font.GothamSemibold, TextSize = 12,
+        TextTruncate = Enum.TextTruncate.AtEnd}, container)
+    round(b, 8)
     return b
 end
-local close = button("Close", "X", UDim2.new(1, -42, 0, 8), UDim2.new(0, 30, 0, 30))
-local urlBox = create("TextBox", {Name = "Url", Position = UDim2.new(0, 14, 0, 47), Size = UDim2.new(1, -28, 0, 36),
-    Text = "", PlaceholderText = "Dán link raw http(s) vào đây...", ClearTextOnFocus = false,
-    TextColor3 = Color3.fromRGB(240, 244, 250), PlaceholderColor3 = Color3.fromRGB(155, 165, 185),
-    BackgroundColor3 = Color3.fromRGB(37, 43, 58), BorderSizePixel = 0,
-    Font = Enum.Font.Code, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left}, frame)
-round(urlBox, 6)
-local load = button("Load", "Tải code", UDim2.new(0, 14, 0, 91), UDim2.new(0.24, -7, 0, 34))
-local decode = button("Decode", "Base64", UDim2.new(0.25, 7, 0, 91), UDim2.new(0.24, -7, 0, 34))
-local copy = button("Copy", "Sao chép", UDim2.new(0.5, 0, 0, 91), UDim2.new(0.24, -7, 0, 34))
-local save = button("Save", "Lưu file", UDim2.new(0.75, -7, 0, 91), UDim2.new(0.25, -7, 0, 34))
-local status = label("Nhập link rồi bấm Tải code. Không tự chạy nội dung.", UDim2.new(0, 14, 0, 131), UDim2.new(1, -28, 0, 24), 12)
-status.Name = "Status"
-local scroll = create("ScrollingFrame", {Name = "Scroll", Position = UDim2.new(0, 14, 0, 160),
-    Size = UDim2.new(1, -28, 1, -174), BackgroundColor3 = Color3.fromRGB(15, 19, 28),
-    BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(0, 0, 0, 0)}, frame)
-round(scroll, 6)
-local preview = create("TextBox", {Name = "Preview", Position = UDim2.new(0, 6, 0, 6), Size = UDim2.new(1, -12, 1, -12),
+
+local logo = create("TextLabel", {Name = "Logo", Text = "</>", Position = UDim2.new(0, 14, 0, 11),
+    Size = UDim2.new(0, 34, 0, 34), BackgroundColor3 = colors.violet, BorderSizePixel = 0,
+    TextColor3 = colors.white, Font = Enum.Font.Code, TextSize = 14}, frame)
+round(logo, 10)
+label(frame, "Title", "SCRIPT VIEWER", UDim2.new(0, 58, 0, 8), UDim2.new(1, -150, 0, 22), 15, colors.white, Enum.Font.GothamBold)
+label(frame, "Subtitle", "XEM CODE  /  KHÔNG TỰ CHẠY", UDim2.new(0, 58, 0, 28), UDim2.new(1, -150, 0, 16), 10, colors.muted)
+local minimize = button(frame, "Minimize", "–", UDim2.new(1, -84, 0, 11), UDim2.new(0, 30, 0, 30))
+local close = button(frame, "Close", "×", UDim2.new(1, -48, 0, 11), UDim2.new(0, 30, 0, 30))
+local separator = create("Frame", {Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = colors.border, BackgroundTransparency = 0.55, BorderSizePixel = 0}, frame)
+
+local urlBox = create("TextBox", {Name = "Url", Position = UDim2.new(0, 14, 0, 65), Size = UDim2.new(1, -28, 0, 38),
+    Text = "", PlaceholderText = "Dán link raw https://...", ClearTextOnFocus = false,
+    TextColor3 = colors.white, PlaceholderColor3 = colors.muted,
+    BackgroundColor3 = colors.input, BorderSizePixel = 0,
+    Font = Enum.Font.Code, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left}, frame)
+round(urlBox, 8)
+outline(urlBox, colors.border, 0.25)
+create("UIPadding", {PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11)}, urlBox)
+
+-- Bốn nút luôn có cùng chiều rộng, đủ chỗ trên màn hình hẹp.
+local load = button(frame, "Load", "Tải code", UDim2.new(0, 14, 0, 112), UDim2.new(0.25, -12, 0, 36), colors.violet)
+local decode = button(frame, "Decode", "Base64", UDim2.new(0.25, 8, 0, 112), UDim2.new(0.25, -12, 0, 36))
+local copy = button(frame, "Copy", "Sao chép", UDim2.new(0.5, 2, 0, 112), UDim2.new(0.25, -12, 0, 36))
+local save = button(frame, "Save", "Lưu file", UDim2.new(0.75, -4, 0, 112), UDim2.new(0.25, -12, 0, 36))
+outline(decode, colors.border, 0.35)
+outline(copy, colors.border, 0.35)
+outline(save, colors.border, 0.35)
+local status = label(frame, "Status", "Dán link rồi bấm Tải code.", UDim2.new(0, 16, 0, 153), UDim2.new(1, -32, 0, 20), 11, colors.muted)
+
+local outputHeader = create("Frame", {Name = "OutputHeader", Position = UDim2.new(0, 14, 0, 180),
+    Size = UDim2.new(1, -28, 0, 30), BackgroundColor3 = colors.surface, BorderSizePixel = 0}, frame)
+round(outputHeader, 8)
+label(outputHeader, "OutputTitle", "●  KẾT QUẢ", UDim2.new(0, 10, 0, 0), UDim2.new(0.58, -10, 1, 0), 11, colors.mint, Enum.Font.GothamBold)
+local badge = label(outputHeader, "OutputHint", "CHỈ XEM", UDim2.new(0.58, 0, 0, 0), UDim2.new(0.42, -10, 1, 0), 10, colors.muted)
+badge.TextXAlignment = Enum.TextXAlignment.Right
+local scroll = create("ScrollingFrame", {Name = "Scroll", Position = UDim2.new(0, 14, 0, 215),
+    Size = UDim2.new(1, -28, 1, -229), BackgroundColor3 = colors.input,
+    BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = colors.violet,
+    CanvasSize = UDim2.new(0, 0, 0, 0)}, frame)
+round(scroll, 8)
+outline(scroll, colors.border, 0.45)
+local preview = create("TextBox", {Name = "Preview", Position = UDim2.new(0, 10, 0, 10), Size = UDim2.new(1, -20, 1, -20),
     BackgroundTransparency = 1, Text = "", ClearTextOnFocus = false, MultiLine = true,
-    TextEditable = false, TextWrapped = false, TextColor3 = Color3.fromRGB(211, 225, 209),
+    PlaceholderText = "Nội dung script sẽ hiện ở đây...", PlaceholderColor3 = colors.muted,
+    TextEditable = false, TextWrapped = false, TextColor3 = Color3.fromRGB(211, 225, 225),
     Font = Enum.Font.Code, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top}, scroll)
+
+-- Thu nhỏ thành nút nổi để có thể mở lại mà không cần chạy lại script.
+local reopen = button(gui, "Reopen", "</>  Script Viewer", UDim2.new(0, 14, 0.5, -20), UDim2.new(0, 150, 0, 40), colors.violet)
+reopen.Visible = false
+minimize.MouseButton1Click:Connect(function()
+    frame.Visible = false
+    reopen.Visible = true
+end)
+reopen.MouseButton1Click:Connect(function()
+    reopen.Visible = false
+    frame.Visible = true
+end)
 
 local content, busy, revision = nil, false, 0
 local function show(text, prefix)
@@ -134,10 +188,11 @@ local function show(text, prefix)
     end
     preview.Text = snippet
     local bounds = preview.TextBounds
-    local width = math.max(scroll.AbsoluteSize.X - 12, bounds.X + 12)
-    local height = math.max(scroll.AbsoluteSize.Y - 12, bounds.Y + 12)
+    local width = math.max(scroll.AbsoluteSize.X - 20, bounds.X + 12)
+    local height = math.max(scroll.AbsoluteSize.Y - 20, bounds.Y + 12)
     preview.Size = UDim2.new(0, width, 0, height)
-    scroll.CanvasSize = UDim2.new(0, width + 12, 0, height + 12)
+    scroll.CanvasSize = UDim2.new(0, width + 20, 0, height + 20)
+    scroll.CanvasPosition = Vector2.new(0, 0)
     status.Text = prefix .. " " .. #text .. " byte" .. (#text > PREVIEW_BYTES and " (xem trước 24.000 byte; sao chép/lưu đầy đủ)" or "")
 end
 urlBox:GetPropertyChangedSignal("Text"):Connect(function()

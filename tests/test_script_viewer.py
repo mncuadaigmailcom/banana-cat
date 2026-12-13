@@ -120,6 +120,32 @@ class ScriptViewerTest(unittest.TestCase):
         self.assertEqual(self.o.Preview.Text, '')
         self.assertIn('Link', self.o.Status.Text)
 
+    def test_minimize_reopen_preserves_result(self):
+        self.load()
+        self.g.click('Minimize')
+        self.assertFalse(self.o.Window.Visible)
+        self.assertTrue(self.o.Reopen.Visible)
+        self.g.click('Reopen')
+        self.assertTrue(self.o.Window.Visible)
+        self.assertFalse(self.o.Reopen.Visible)
+        self.assertEqual(self.o.Preview.Text, 'print("hello")')
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, 'print("hello")')
+        self.g.click('Close')
+        self.assertTrue(self.o.ScriptViewer.destroyed)
+
+    def test_button_spacing_on_narrow_and_wide_screens(self):
+        for width in (280, 320, 760):
+            previous_end = 0
+            for name in ('Load', 'Decode', 'Copy', 'Save'):
+                button = self.o[name]
+                start = button.Position[1] * width + button.Position[2]
+                button_width = button.Size[1] * width + button.Size[2]
+                self.assertGreaterEqual(start, previous_end)
+                self.assertGreater(button_width, 0)
+                self.assertLessEqual(start + button_width, width)
+                previous_end = start + button_width
+
     def test_size_clipboard_and_fallback(self):
         self.load('a' * (2 * 1024 * 1024 + 1))
         self.assertIn('2 MB', self.o.Status.Text)
