@@ -37,7 +37,12 @@ local function decodeBase64(input)
     return table.concat(output)
 end
 
-local function fetch(url)
+local function fetch(url, userAgent)
+    -- Không cho byte điều khiển vào giá trị HTTP header.
+    if #userAgent > 512 or userAgent:find("[%z\1-\31\127-\255]") then
+        return nil, "User-Agent không hợp lệ (tối đa 512 ký tự ASCII)."
+    end
+    userAgent = trim(userAgent)
     if not url:match("^https?://[^/%s?#]+") or url:find("%s") then
         return nil, "Hãy nhập link raw bắt đầu bằng http:// hoặc https://."
     end
@@ -47,14 +52,19 @@ local function fetch(url)
         or (type(http) == "table" and type(http.request) == "function" and http.request)
     local ok, response
     if httpRequest then
-        ok, response = pcall(httpRequest, {Url = url, Method = "GET"})
-        if not ok or type(response) ~= "table" then return nil, "Không thể tải link bằng request." end
+        local options = {Url = url, Method = "GET"}
+        if userAgent ~= "" then options.Headers = {["User-Agent"] = userAgent} end
+        ok, response = pcall(httpRequest, options)
+        if not ok or type(response) ~= "table" then return nil, "Không thể tải link bằng request; kiểm tra executor hoặc User-Agent." end
         local code = tonumber(response.StatusCode or response.Status)
         if response.Success == false or (code and (code < 200 or code >= 300)) then
             return nil, "Tải thất bại (HTTP " .. tostring(code or "lỗi") .. ")."
         end
         response = response.Body or response.body
     else
+        if userAgent ~= "" then
+            return nil, "Executor không có request để gửi User-Agent tùy chỉnh."
+        end
         ok, response = pcall(function() return game:HttpGet(url) end)
         if not ok then return nil, "Không thể tải link bằng HttpGet." end
     end
@@ -130,7 +140,7 @@ local close = button(frame, "Close", "×", UDim2.new(1, -48, 0, 11), UDim2.new(0
 local separator = create("Frame", {Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 0, 1),
     BackgroundColor3 = colors.border, BackgroundTransparency = 0.55, BorderSizePixel = 0}, frame)
 
-local urlBox = create("TextBox", {Name = "Url", Position = UDim2.new(0, 14, 0, 65), Size = UDim2.new(1, -28, 0, 38),
+local urlBox = create("TextBox", {Name = "Url", Position = UDim2.new(0, 14, 0, 65), Size = UDim2.new(1, -91, 0, 38),
     Text = "", PlaceholderText = "Dán link raw https://...", ClearTextOnFocus = false,
     TextColor3 = colors.white, PlaceholderColor3 = colors.muted,
     BackgroundColor3 = colors.input, BorderSizePixel = 0,
@@ -138,6 +148,29 @@ local urlBox = create("TextBox", {Name = "Url", Position = UDim2.new(0, 14, 0, 6
 round(urlBox, 8)
 outline(urlBox, colors.border, 0.25)
 create("UIPadding", {PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11)}, urlBox)
+
+-- Đổi giữa ô link và ô User-Agent, không chiếm thêm chiều cao trên điện thoại.
+local uaBox = create("TextBox", {Name = "UserAgent", Position = UDim2.new(0, 14, 0, 65),
+    Size = UDim2.new(1, -91, 0, 38), Text = "", Visible = false,
+    PlaceholderText = "User-Agent (để trống = mặc định)", ClearTextOnFocus = false,
+    TextColor3 = colors.white, PlaceholderColor3 = colors.muted,
+    BackgroundColor3 = colors.input, BorderSizePixel = 0, Font = Enum.Font.Code,
+    TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left}, frame)
+round(uaBox, 8)
+outline(uaBox, colors.border, 0.25)
+create("UIPadding", {PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11)}, uaBox)
+local uaToggle = button(frame, "UserAgentToggle", "UA", UDim2.new(1, -70, 0, 65), UDim2.new(0, 56, 0, 38))
+outline(uaToggle, colors.border, 0.35)
+local editingUA = false
+local function updateUAToggle()
+    uaToggle.Text = editingUA and "LINK" or (trim(uaBox.Text) ~= "" and "UA *" or "UA")
+end
+uaToggle.MouseButton1Click:Connect(function()
+    editingUA = not editingUA
+    uaBox.Visible = editingUA
+    urlBox.Visible = not editingUA
+    updateUAToggle()
+end)
 
 -- Bốn nút luôn có cùng chiều rộng, đủ chỗ trên màn hình hẹp.
 local load = button(frame, "Load", "Tải code", UDim2.new(0, 14, 0, 112), UDim2.new(0.25, -12, 0, 36), colors.violet)
@@ -205,6 +238,13 @@ urlBox:GetPropertyChangedSignal("Text"):Connect(function()
     preview.Text = ""
     status.Text = "Link đã đổi; bấm Tải code."
 end)
+uaBox:GetPropertyChangedSignal("Text"):Connect(function()
+    revision = revision + 1
+    content = nil
+    preview.Text = ""
+    status.Text = "User-Agent đã đổi; bấm Tải code."
+    updateUAToggle()
+end)
 load.MouseButton1Click:Connect(function()
     if busy then return end
     busy = true
@@ -212,7 +252,7 @@ load.MouseButton1Click:Connect(function()
     content = nil
     preview.Text = ""
     status.Text = "Đang tải..."
-    local data, err = fetch(trim(urlBox.Text))
+    local data, err = fetch(trim(urlBox.Text), uaBox.Text)
     busy = false
     if currentRevision ~= revision then return end
     if data == nil then status.Text = err else show(data, "Đã tải:") end

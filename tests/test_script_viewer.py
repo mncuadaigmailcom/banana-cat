@@ -3,6 +3,10 @@
 Requires `pip install lupa`; no real Roblox/executor calls are made.
 """
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+import urllib.error
+import urllib.request
 import unittest
 from lupa import LuaRuntime
 
@@ -46,9 +50,12 @@ end})
 local core = Instance.new('CoreGui')
 local players = {LocalPlayer={WaitForChild=function() return core end}}
 game = {GetService=function(_, name) if name=='Players' then return players else return core end end,
-    HttpGet=function(_, url) if httpError then error('network') end return httpBody end}
+    HttpGet=function(_, url) httpCalls=(httpCalls or 0)+1; if httpError then error('network') end return httpBody end}
 function request(opts)
     requested = opts.Url
+    requestOptions = opts
+    requestCalls = (requestCalls or 0) + 1
+    if changeUADuringRequest then objects.UserAgent.Text = "changed-agent" end
     if changeDuringRequest then objects.Url.Text = 'https://changed.test/' end
     if requestError then error('network') end
     return response
@@ -81,6 +88,92 @@ class ScriptViewerTest(unittest.TestCase):
         self.assertEqual(self.g.copied, 'executed = true')
         self.assertEqual(self.g.savedName, 'script-viewer-output.txt')
         self.assertEqual(self.g.saved, self.g.copied)
+
+    def test_user_agent_controls_and_header(self):
+        self.load()
+        self.assertIsNone(self.g.requestOptions.Headers)
+        self.g.click('UserAgentToggle')
+        self.assertTrue(self.o.UserAgent.Visible)
+        self.assertFalse(self.o.Url.Visible)
+        self.o.UserAgent.Text = '  Mozilla/5.0  '
+        self.assertEqual(self.o.Preview.Text, '')
+        self.g.click('UserAgentToggle')
+        self.assertEqual(self.o.UserAgentToggle.Text, 'UA *')
+        self.assertTrue(self.o.Url.Visible)
+        self.g.click('Load')
+        self.assertEqual(self.g.requestOptions.Headers['User-Agent'], 'Mozilla/5.0')
+        self.assertEqual(self.o.Preview.Text, 'print("hello")')
+        self.g.click('UserAgentToggle')
+        self.o.UserAgent.Text = ''
+        self.g.click('Load')
+        self.assertIsNone(self.g.requestOptions.Headers)
+
+    def test_user_agent_validation_and_fallback(self):
+        self.load()
+        for value in ('bad\r\nInjected: value', 'x' * 513, 'é'):
+            calls = self.g.requestCalls
+            self.o.UserAgent.Text = value
+            self.g.click('Load')
+            self.assertEqual(self.g.requestCalls, calls)
+            self.assertIn('User-Agent', self.o.Status.Text)
+            self.assertEqual(self.o.Preview.Text, '')
+        self.g.request = None
+        self.o.UserAgent.Text = 'Example/1.0'
+        self.g.click('Load')
+        self.assertIn('request', self.o.Status.Text)
+        self.assertIsNone(self.g.httpCalls)
+        self.o.UserAgent.Text = ''
+        self.g.httpBody = 'fallback'
+        self.g.click('Load')
+        self.assertEqual(self.g.httpCalls, 1)
+        self.assertEqual(self.o.Preview.Text, 'fallback')
+
+    def test_user_agent_against_local_http_server(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                allowed = self.headers.get('User-Agent') == 'ViewerTest/1.0'
+                self.send_response(200 if allowed else 403)
+                self.end_headers()
+                self.wfile.write(b'print("server ok")' if allowed else b'blocked')
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def py_request(opts):
+            headers = {}
+            if opts.Headers is not None:
+                headers = dict(opts.Headers.items())
+            req = urllib.request.Request(opts.Url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    status, body = response.status, response.read().decode()
+            except urllib.error.HTTPError as response:
+                status, body = response.code, response.read().decode()
+            return self.lua.table_from({'StatusCode': status, 'Body': body})
+
+        self.g.py_request = py_request
+        self.lua.execute('request = function(opts) return py_request(opts) end')
+        self.o.Url.Text = f'http://127.0.0.1:{server.server_port}/script'
+        self.g.click('Load')
+        self.assertIn('403', self.o.Status.Text)
+        self.o.UserAgent.Text = 'ViewerTest/1.0'
+        self.g.click('Load')
+        self.assertEqual(self.o.Preview.Text, 'print("server ok")')
+
+    def test_user_agent_change_discards_inflight_response(self):
+        self.g.changeUADuringRequest = True
+        self.load()
+        self.assertEqual(self.o.Preview.Text, '')
+        self.assertIn('User-Agent', self.o.Status.Text)
+        self.g.click('Copy')
+        self.assertIsNone(self.g.copied)
 
     def test_long_content_is_fully_copied(self):
         data = 'a' * 25000
