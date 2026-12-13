@@ -18,9 +18,11 @@ Trình duyệt đọc HTML; `loadstring` thì bỏ qua HTML bằng long-comment 
 `--[==[ ... ]==]` rồi chạy đúng 1 dòng gọi lại `premium1.js`. Không hề nhúng
 đoạn mã obfuscate 116 KB vào trang. File nguồn để sinh lại `index.html` là
 [`site-not-found.html`](https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html)
-(chạy `python3 tests/build_polyglot.py`); 2 ảnh PNG base64 bị hỏng CRC trong
-đoạn HTML gốc đã được thay bằng SVG tự vẽ ở
-[`assets/github-mark.svg`](https://mncuadaigmailcom.github.io/banana-cat/assets/github-mark.svg).
+(chạy `python3 tests/build_polyglot.py`). Logo GitHub dưới dòng
+*GitHub Status — @githubstatus* là **đúng 2 file PNG gốc của trang 404 thật**
+(32×32 cho màn thường, 64×64 cho retina), nhúng inline bằng `data:image/png;base64`.
+Phần base64 bị rớt 111 byte ở bản copy đầu tiên đã được khôi phục lại đúng từng byte
+— xem mục [Logo GitHub](#logo-github) bên dưới.
 
 Link script trực tiếp (vẫn dùng được):
 
@@ -41,7 +43,7 @@ python3 tests/test_pages.py --base https://mncuadaigmailcom.github.io/banana-cat
 | Trang chủ | <https://mncuadaigmailcom.github.io/banana-cat/> | Hiện trang "404 / Site not found" cho người ghé thăm |
 | Trang 404 | <https://mncuadaigmailcom.github.io/banana-cat/404.html> | GitHub Pages tự dùng cho path không tồn tại |
 | Trang dự án / menu | <https://mncuadaigmailcom.github.io/banana-cat/menu/> | Menu script, copy link, tự kiểm tra link |
-| File 404 riêng | <https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html> | `site-not-found.html` — giữ cấu trúc đoạn HTML bạn gửi; đã thay 2 ảnh PNG lỗi bằng SVG |
+| File 404 riêng | <https://mncuadaigmailcom.github.io/banana-cat/site-not-found.html> | `site-not-found.html` — giữ nguyên đoạn HTML bạn gửi, chỉ sửa lại phần base64 logo bị rớt |
 
 ## Link script (CDN)
 
@@ -72,7 +74,33 @@ Link raw dự phòng (lấy thẳng từ nhánh `main`):
 - Text `--[==[` đứng trước `<!DOCTYPE html>` có thể đẩy trình duyệt vào
   **quirks mode** (CSS của trang 404 khá đơn giản nên vẫn hiển thị ổn).
 - `.nojekyll` để Jekyll không xử lý lại `index.html`.
-- Logo GitHub dưới dòng *GitHub Status — @githubstatus* được vẽ bằng code trong
-  `assets/github-mark.svg` (không base64, không gọi ảnh ngoài), nên không còn lỗi ảnh hỏng.
+- Logo GitHub dưới dòng *GitHub Status — @githubstatus* dùng lại **đúng ảnh gốc**
+  của GitHub (xem mục riêng bên dưới), không vẽ lại, không gọi ảnh ngoài.
 - GitHub Pages build từ nhánh `main` (`source: main /`). Các trang HTML có mặt
   online sau khi merge nhánh làm việc vào `main`.
+
+## Logo GitHub
+
+Trước đây có 2 lần lỗi liên tiếp, giờ đã xử lý tận gốc:
+
+| Lần | Chuyện gì xảy ra | Cách sửa |
+|---|---|---|
+| Bản HTML bạn gửi | 2 chuỗi `base64` bị **rớt 111 byte metadata `iTXt`** (148 ký tự) + 2 ký tự bị đổi → `iTXt` CRC sai, chunk sau đọc ra độ dài 232.361.157 byte → ảnh vỡ | Lấy bản `404.html` nguyên vẹn từ repo công khai của GitHub Pages qua GitHub API, ghép lại đúng 2 chuỗi |
+| PR #3 | Thay bằng SVG tự vẽ `fill="#24292f"` → **đậm gần 5 lần** so với ảnh thật, cạnh cũng sắc hơn | Gỡ SVG, dùng lại đúng 2 PNG gốc + media query retina |
+
+Đo lường trực tiếp từ pixel PNG gốc:
+
+| | Màu đặc | Độ sáng (luma) |
+|---|---|---|
+| **Logo 404 thật của GitHub** | `#C3C4C5` = RGB(195, 196, 197) | 195.9 |
+| SVG tự vẽ ở PR #3 | `#24292f` = RGB(36, 41, 47) | 40.4 |
+| Nền trang | `#f1f1f1` | 241 |
+
+Logo thật là màu xám nhạt có sẵn anti-alias, nên **có vẻ hơi mờ so với nền là đúng**,
+không phải lỗi. Bản SVG đen đậm là do mình chọn sai màu brand thay vì màu của chính
+trang 404.
+
+`tests/test_pages.py` và `tests/build_polyglot.py` giờ khóa cứng ảnh bằng
+**SHA-256 của từng byte** (`96937ccb…` cho 32×32, `0dcc8ac1…` cho 64×64), kiểm tra
+CRC mọi chunk PNG, giải nén `IDAT`, đúng kích thước 32/64, và màu pixel đặc đúng
+`#c3c4c5`. Bất kỳ lần nào đổi màu / vẽ lại / làm hỏng base64 là test FAIL ngay.
