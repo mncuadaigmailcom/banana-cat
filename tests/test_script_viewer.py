@@ -3,6 +3,8 @@
 Requires `pip install lupa`; no real Roblox/executor calls are made.
 """
 from pathlib import Path
+import base64
+import random
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import urllib.error
@@ -345,6 +347,31 @@ class ScriptViewerTest(unittest.TestCase):
         self.g.click('NextPage')
         self.assertEqual(self.o.PageNumber.Text, '1')
 
+    def test_base64_matches_python_for_printable_inputs(self):
+        rng = random.Random(17)
+        alphabet = 'abcXYZ0123 !@#\n'
+        for length in range(1, 80):
+            original = ''.join(rng.choice(alphabet) for _ in range(length))
+            encoded = base64.b64encode(original.encode('ascii')).decode('ascii')
+            self.load(encoded)
+            self.g.click('Decode')
+            self.g.click('Copy')
+            self.assertEqual(self.g.copied, original)
+
+    def test_page_boundaries_reconstruct_unicode(self):
+        rng = random.Random(27)
+        for _ in range(30):
+            position = rng.randrange(23995, 24005)
+            data = 'a' * position + ''.join(rng.choice(('é', 'ệ', '🐱', 'x')) for _ in range(8))
+            self.load(data)
+            pieces = [self.o.Preview.Text]
+            count = int(self.o.PageTotal.Text[2:])
+            for _ in range(count - 1):
+                self.g.click('NextPage')
+                pieces.append(self.o.Preview.Text)
+            self.assertTrue(all(pieces))
+            self.assertEqual(''.join(pieces), data)
+
     def test_base64_and_invalid_preserves_original(self):
         self.load('cHJpbnQoIk9LIik=')
         self.g.click('Decode')
@@ -358,6 +385,22 @@ class ScriptViewerTest(unittest.TestCase):
             self.g.click('Decode')
             self.assertEqual(self.o.Preview.Text, invalid)
             self.assertIn('Base64', self.o.Status.Text)
+
+    def test_partial_http_response_is_not_mistaken_for_complete_code(self):
+        self.load('print("partial")', 206)
+        self.assertEqual(self.o.Preview.Text, '')
+        self.assertIn('206', self.o.Status.Text)
+        self.g.click('Copy')
+        self.assertIsNone(self.g.copied)
+
+    def test_split_unicode_at_end_does_not_create_empty_extra_page(self):
+        for character in ('é', 'ệ', '🐱'):
+            data = 'a' * 23999 + character
+            self.load(data)
+            self.assertEqual(self.o.Preview.Text, data)
+            self.assertEqual(self.o.PageTotal.Text, '/ 1')
+            self.g.click('NextPage')
+            self.assertEqual(self.o.PageNumber.Text, '1')
 
     def test_failure_and_changed_url_clear_old_content(self):
         self.load()

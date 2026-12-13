@@ -57,6 +57,10 @@ local function fetch(url, userAgent)
         ok, response = pcall(httpRequest, options)
         if not ok or type(response) ~= "table" then return nil, "Không thể tải link bằng request; kiểm tra executor hoặc User-Agent." end
         local code = tonumber(response.StatusCode or response.Status)
+        -- 206 là phản hồi một phần; không thể coi phần đó là toàn bộ script.
+        if code == 206 then
+            return nil, "HTTP 206: server chỉ trả một phần; không thể xác nhận code đầy đủ."
+        end
         if response.Success == false or (code and (code < 200 or code >= 300)) then
             return nil, "Tải thất bại (HTTP " .. tostring(code or "lỗi") .. ")."
         end
@@ -383,6 +387,17 @@ local function show(text, prefix)
     content = text
     resultPrefix = prefix
     pages = math.max(1, math.ceil(#text / PAGE_BYTES))
+    -- Các byte tiếp nối UTF-8 cuối cùng đã được đưa vào trang trước.
+    if pages > 1 then
+        local first = (pages - 1) * PAGE_BYTES + 1
+        if #text - first < 3 then
+            local onlyContinuation = true
+            for i = first, #text do
+                if not isContinuationByte(text:byte(i)) then onlyContinuation = false; break end
+            end
+            if onlyContinuation then pages = pages - 1 end
+        end
+    end
     page = 1
     renderPage()
 end
