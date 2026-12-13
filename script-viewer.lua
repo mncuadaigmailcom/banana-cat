@@ -2,7 +2,7 @@
 -- Dùng cho link raw HTTP(S); chỉ giải Base64 khi bạn bấm nút tương ứng.
 local MAX_BYTES = 2 * 1024 * 1024 * 1024 -- 2 GiB; chỉ kiểm tra sau khi executor đã tải xong
 local MAX_BASE64_BYTES = 2 * 1024 * 1024 -- tránh tạo bảng giải mã quá lớn trong RAM
-local PREVIEW_BYTES = 24000
+local PAGE_BYTES = 24000 -- chia trang để tránh khung văn bản quá lớn
 
 local function trim(s)
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -133,8 +133,8 @@ local logo = create("TextLabel", {Name = "Logo", Text = "</>", Position = UDim2.
     Size = UDim2.new(0, 34, 0, 34), BackgroundColor3 = colors.violet, BorderSizePixel = 0,
     TextColor3 = colors.white, Font = Enum.Font.Code, TextSize = 14}, frame)
 round(logo, 10)
-label(frame, "Title", "SCRIPT VIEWER", UDim2.new(0, 58, 0, 8), UDim2.new(1, -150, 0, 22), 15, colors.white, Enum.Font.GothamBold)
-label(frame, "Subtitle", "XEM CODE  /  KHÔNG TỰ CHẠY", UDim2.new(0, 58, 0, 28), UDim2.new(1, -150, 0, 16), 10, colors.muted)
+local title = label(frame, "Title", "SCRIPT VIEWER", UDim2.new(0, 58, 0, 8), UDim2.new(1, -150, 0, 22), 15, colors.white, Enum.Font.GothamBold)
+local subtitle = label(frame, "Subtitle", "XEM CODE  /  KHÔNG TỰ CHẠY", UDim2.new(0, 58, 0, 28), UDim2.new(1, -150, 0, 16), 10, colors.muted)
 local minimize = button(frame, "Minimize", "–", UDim2.new(1, -84, 0, 11), UDim2.new(0, 30, 0, 30))
 local close = button(frame, "Close", "×", UDim2.new(1, -48, 0, 11), UDim2.new(0, 30, 0, 30))
 local separator = create("Frame", {Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 0, 1),
@@ -185,21 +185,66 @@ local status = label(frame, "Status", "Dán link rồi bấm Tải code.", UDim2
 local outputHeader = create("Frame", {Name = "OutputHeader", Position = UDim2.new(0, 14, 0, 180),
     Size = UDim2.new(1, -28, 0, 30), BackgroundColor3 = colors.surface, BorderSizePixel = 0}, frame)
 round(outputHeader, 8)
-label(outputHeader, "OutputTitle", "●  KẾT QUẢ", UDim2.new(0, 10, 0, 0), UDim2.new(0.58, -10, 1, 0), 11, colors.mint, Enum.Font.GothamBold)
-local badge = label(outputHeader, "OutputHint", "CHỈ XEM", UDim2.new(0.58, 0, 0, 0), UDim2.new(0.42, -10, 1, 0), 10, colors.muted)
-badge.TextXAlignment = Enum.TextXAlignment.Right
+label(outputHeader, "OutputTitle", "CODE", UDim2.new(0, 10, 0, 0), UDim2.new(0, 45, 1, 0), 11, colors.mint, Enum.Font.GothamBold)
+local previous = button(outputHeader, "PreviousPage", "<", UDim2.new(1, -190, 0, 3), UDim2.new(0, 32, 0, 24))
+local pageBox = create("TextBox", {Name = "PageNumber", Text = "0", ClearTextOnFocus = true,
+    Position = UDim2.new(1, -153, 0, 3), Size = UDim2.new(0, 50, 0, 24),
+    BackgroundColor3 = colors.input, BorderSizePixel = 0, TextColor3 = colors.white,
+    Font = Enum.Font.Code, TextSize = 12}, outputHeader)
+round(pageBox, 5)
+local pageTotal = label(outputHeader, "PageTotal", "/ 0", UDim2.new(1, -98, 0, 0),
+    UDim2.new(0, 58, 1, 0), 11, colors.muted)
+local nextPage = button(outputHeader, "NextPage", ">", UDim2.new(1, -36, 0, 3), UDim2.new(0, 32, 0, 24))
 local scroll = create("ScrollingFrame", {Name = "Scroll", Position = UDim2.new(0, 14, 0, 215),
     Size = UDim2.new(1, -28, 1, -229), BackgroundColor3 = colors.input,
-    BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = colors.violet,
-    CanvasSize = UDim2.new(0, 0, 0, 0)}, frame)
+    BorderSizePixel = 0, ScrollBarThickness = 8, ScrollBarImageColor3 = colors.violet,
+    Active = true, ScrollingDirection = Enum.ScrollingDirection.Y,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 20)}, frame)
 round(scroll, 8)
 outline(scroll, colors.border, 0.45)
-local preview = create("TextBox", {Name = "Preview", Position = UDim2.new(0, 10, 0, 10), Size = UDim2.new(1, -20, 1, -20),
-    BackgroundTransparency = 1, Text = "", ClearTextOnFocus = false, MultiLine = true,
-    PlaceholderText = "Nội dung script sẽ hiện ở đây...", PlaceholderColor3 = colors.muted,
-    TextEditable = false, TextWrapped = false, TextColor3 = Color3.fromRGB(211, 225, 225),
+-- TextLabel không nhận focus như TextBox, do đó thao tác vuốt đi tới ScrollingFrame.
+-- Tự xuống dòng theo chiều rộng màn hình; không thay đổi nội dung sao chép/lưu.
+local preview = create("TextLabel", {Name = "Preview", Position = UDim2.new(0, 10, 0, 10),
+    Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Text = "", Active = false, RichText = false,
+    TextWrapped = true, TextColor3 = Color3.fromRGB(211, 225, 225),
     Font = Enum.Font.Code, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top}, scroll)
+
+
+-- Trên màn hình ngang thấp, thu gọn phần đầu để chừa chỗ cho vùng cuộn.
+local function updateLayout()
+    local compact = frame.AbsoluteSize.Y < 300
+    logo.Position = UDim2.new(0, 14, 0, compact and 5 or 11)
+    logo.Size = UDim2.new(0, compact and 28 or 34, 0, compact and 28 or 34)
+    title.Position = UDim2.new(0, compact and 50 or 58, 0, compact and 7 or 8)
+    subtitle.Visible = not compact
+    minimize.Position = UDim2.new(1, -84, 0, compact and 4 or 11)
+    close.Position = UDim2.new(1, -48, 0, compact and 4 or 11)
+    separator.Position = UDim2.new(0, 0, 0, compact and 37 or 54)
+    local inputY, inputHeight = compact and 42 or 65, compact and 32 or 38
+    urlBox.Position = UDim2.new(0, 14, 0, inputY)
+    uaBox.Position = UDim2.new(0, 14, 0, inputY)
+    urlBox.Size = UDim2.new(1, -91, 0, inputHeight)
+    uaBox.Size = UDim2.new(1, -91, 0, inputHeight)
+    uaToggle.Position = UDim2.new(1, -70, 0, inputY)
+    uaToggle.Size = UDim2.new(0, 56, 0, inputHeight)
+    local buttonsY, buttonsHeight = compact and 80 or 112, compact and 30 or 36
+    load.Position = UDim2.new(0, 14, 0, buttonsY)
+    decode.Position = UDim2.new(0.25, 8, 0, buttonsY)
+    copy.Position = UDim2.new(0.5, 2, 0, buttonsY)
+    save.Position = UDim2.new(0.75, -4, 0, buttonsY)
+    for _, item in ipairs({load, decode, copy, save}) do
+        item.Size = UDim2.new(0.25, -12, 0, buttonsHeight)
+    end
+    status.Position = UDim2.new(0, 16, 0, compact and 111 or 153)
+    status.Size = UDim2.new(1, -32, 0, compact and 17 or 20)
+    outputHeader.Position = UDim2.new(0, 14, 0, compact and 130 or 180)
+    scroll.Position = UDim2.new(0, 14, 0, compact and 165 or 215)
+    scroll.Size = UDim2.new(1, -28, 1, compact and -173 or -229)
+end
+frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateLayout)
+updateLayout()
 
 -- Thu nhỏ thành nút nổi để có thể mở lại mà không cần chạy lại script.
 local reopen = button(gui, "Reopen", "</>  Script Viewer", UDim2.new(0, 14, 0.5, -20), UDim2.new(0, 150, 0, 40), colors.violet)
@@ -214,34 +259,74 @@ reopen.MouseButton1Click:Connect(function()
 end)
 
 local content, busy, revision = nil, false, 0
-local function show(text, prefix)
-    content = text
-    local snippet = text:sub(1, PREVIEW_BYTES)
-    -- Không đưa byte điều khiển vào giao diện; bản sao và file vẫn giữ nguyên.
+local page, pages, resultPrefix = 0, 0, ""
+local function clearResult()
+    content, page, pages = nil, 0, 0
+    preview.Text = ""
+    pageBox.Text = "0"
+    pageTotal.Text = "/ 0"
+    scroll.CanvasPosition = Vector2.new(0, 0)
+end
+local function isContinuationByte(byte)
+    return byte and byte >= 128 and byte <= 191
+end
+local function renderPage()
+    if not content then return end
+    -- Đưa ranh giới qua tối đa ba byte UTF-8 tiếp nối để không cắt giữa ký tự.
+    local first = (page - 1) * PAGE_BYTES + 1
+    local last = math.min(page * PAGE_BYTES, #content)
+    for _ = 1, 3 do
+        if isContinuationByte(content:byte(first)) then first = first + 1 else break end
+    end
+    for _ = 1, 3 do
+        if isContinuationByte(content:byte(last + 1)) then last = last + 1 else break end
+    end
+    local snippet = content:sub(first, last)
+    -- Ký tự điều khiển/byte không hợp lệ chỉ được thay trong khung xem.
     snippet = snippet:gsub("[%z\1-\8\11\12\14-\31\127]", "?")
     if utf8 and utf8.len then
         local valid, length = pcall(utf8.len, snippet)
         if not valid or not length then snippet = snippet:gsub("[\128-\255]", "?") end
     end
     preview.Text = snippet
-    local bounds = preview.TextBounds
-    local width = math.max(scroll.AbsoluteSize.X - 20, bounds.X + 12)
-    local height = math.max(scroll.AbsoluteSize.Y - 20, bounds.Y + 12)
-    preview.Size = UDim2.new(0, width, 0, height)
-    scroll.CanvasSize = UDim2.new(0, width + 20, 0, height + 20)
+    pageBox.Text = tostring(page)
+    pageTotal.Text = "/ " .. tostring(pages)
     scroll.CanvasPosition = Vector2.new(0, 0)
-    status.Text = prefix .. " " .. #text .. " byte" .. (#text > PREVIEW_BYTES and " (xem trước 24.000 byte; sao chép/lưu đầy đủ)" or "")
+    status.Text = resultPrefix .. " " .. #content .. " byte | Trang " .. page .. "/" .. pages
 end
+local function show(text, prefix)
+    content = text
+    resultPrefix = prefix
+    pages = math.max(1, math.ceil(#text / PAGE_BYTES))
+    page = 1
+    renderPage()
+end
+previous.MouseButton1Click:Connect(function()
+    if content and page > 1 then page = page - 1; renderPage() end
+end)
+nextPage.MouseButton1Click:Connect(function()
+    if content and page < pages then page = page + 1; renderPage() end
+end)
+pageBox.FocusLost:Connect(function()
+    if not content then pageBox.Text = "0"; return end
+    local value = pageBox.Text:match("^%s*(%d+)%s*$")
+    local target = value and tonumber(value)
+    if not target or target < 1 or target > pages then
+        pageBox.Text = tostring(page)
+        status.Text = "Nhập số trang từ 1 đến " .. pages .. "."
+        return
+    end
+    page = target
+    renderPage()
+end)
 urlBox:GetPropertyChangedSignal("Text"):Connect(function()
     revision = revision + 1
-    content = nil
-    preview.Text = ""
+    clearResult()
     status.Text = "Link đã đổi; bấm Tải code."
 end)
 uaBox:GetPropertyChangedSignal("Text"):Connect(function()
     revision = revision + 1
-    content = nil
-    preview.Text = ""
+    clearResult()
     status.Text = "User-Agent đã đổi; bấm Tải code."
     updateUAToggle()
 end)
@@ -249,8 +334,7 @@ load.MouseButton1Click:Connect(function()
     if busy then return end
     busy = true
     local currentRevision = revision
-    content = nil
-    preview.Text = ""
+    clearResult()
     status.Text = "Đang tải..."
     local data, err = fetch(trim(urlBox.Text), uaBox.Text)
     busy = false

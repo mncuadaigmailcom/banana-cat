@@ -21,7 +21,7 @@ local function signal()
 end
 Instance = {}
 function Instance.new(kind)
-    local data = {ClassName=kind, MouseButton1Click=signal(), TextBounds={X=80,Y=100},
+    local data = {ClassName=kind, MouseButton1Click=signal(), FocusLost=signal(), TextBounds={X=80,Y=100},
         AbsoluteSize={X=500,Y=300}, changes={}}
     local obj = {}
     function data:GetPropertyChangedSignal(key)
@@ -181,6 +181,76 @@ class ScriptViewerTest(unittest.TestCase):
         self.assertEqual(len(self.o.Preview.Text), 24000)
         self.g.click('Copy')
         self.assertEqual(self.g.copied, data)
+
+    def test_compact_layout_leaves_scroll_area(self):
+        self.o.Window.AbsoluteSize = self.lua.table_from({'X': 500, 'Y': 220})
+        self.assertEqual(self.o.Scroll.Position[4], 165)
+        self.assertGreater(220 + self.o.Scroll.Size[4], 0)
+        self.assertFalse(self.o.Subtitle.Visible)
+        self.o.Window.AbsoluteSize = self.lua.table_from({'X': 500, 'Y': 400})
+        self.assertEqual(self.o.Scroll.Position[4], 215)
+        self.assertTrue(self.o.Subtitle.Visible)
+
+    def test_readonly_preview_is_scrollable_and_wraps(self):
+        self.assertEqual(self.o.Preview.ClassName, 'TextLabel')
+        self.assertFalse(self.o.Preview.Active)
+        self.assertTrue(self.o.Preview.TextWrapped)
+        self.assertEqual(self.o.Preview.AutomaticSize, 'Y')
+        self.assertTrue(self.o.Scroll.Active)
+        self.assertEqual(self.o.Scroll.ScrollingDirection, 'Y')
+        self.assertEqual(self.o.Scroll.AutomaticCanvasSize, 'Y')
+
+    def test_pagination_navigation_and_jump(self):
+        data = 'a' * 24000 + 'b' * 24000 + 'last page'
+        self.load(data)
+        self.assertEqual(self.o.PageNumber.Text, '1')
+        self.assertEqual(self.o.PageTotal.Text, '/ 3')
+        self.assertEqual(self.o.Preview.Text, 'a' * 24000)
+        self.g.click('PreviousPage')
+        self.assertEqual(self.o.PageNumber.Text, '1')
+        self.g.click('NextPage')
+        self.assertEqual(self.o.Preview.Text, 'b' * 24000)
+        self.g.click('NextPage')
+        self.assertEqual(self.o.Preview.Text, 'last page')
+        self.g.click('NextPage')
+        self.assertEqual(self.o.PageNumber.Text, '3')
+        self.g.click('PreviousPage')
+        self.assertEqual(self.o.PageNumber.Text, '2')
+        self.o.PageNumber.Text = '3'
+        self.o.PageNumber.FocusLost.Fire(self.o.PageNumber.FocusLost)
+        self.assertEqual(self.o.Preview.Text, 'last page')
+        self.o.PageNumber.Text = '99'
+        self.o.PageNumber.FocusLost.Fire(self.o.PageNumber.FocusLost)
+        self.assertEqual(self.o.PageNumber.Text, '3')
+        self.assertEqual(self.o.Preview.Text, 'last page')
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, data)
+        self.o.Url.Text = 'https://example.test/another'
+        self.assertEqual(self.o.PageNumber.Text, '0')
+        self.assertEqual(self.o.PageTotal.Text, '/ 0')
+        self.assertEqual(self.o.Preview.Text, '')
+        self.g.click('NextPage')
+        self.assertEqual(self.o.PageNumber.Text, '0')
+
+    def test_unicode_at_page_boundary_is_not_split(self):
+        data = 'a' * 23999 + '🐱' + 'b' * 23998 + 'ệ' + 'END'
+        self.load(data)
+        pieces = [self.o.Preview.Text]
+        while self.o.PageNumber.Text != self.o.PageTotal.Text.removeprefix('/ '):
+            self.g.click('NextPage')
+            pieces.append(self.o.Preview.Text)
+        self.assertEqual(''.join(pieces), data)
+        self.g.click('Save')
+        self.assertEqual(self.g.saved, data)
+
+    def test_empty_and_exact_page_size(self):
+        self.load('')
+        self.assertEqual(self.o.PageTotal.Text, '/ 1')
+        self.assertEqual(self.o.Preview.Text, '')
+        self.load('x' * 24000)
+        self.assertEqual(self.o.PageTotal.Text, '/ 1')
+        self.g.click('NextPage')
+        self.assertEqual(self.o.PageNumber.Text, '1')
 
     def test_base64_and_invalid_preserves_original(self):
         self.load('cHJpbnQoIk9LIik=')
