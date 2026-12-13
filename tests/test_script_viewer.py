@@ -42,7 +42,7 @@ function Instance.new(kind)
 end
 UDim = {new=function(...) return {...} end}
 UDim2 = {new=function(...) return {...} end}
-Vector2 = {new=function(...) return {...} end}
+Vector2 = {new=function(x,y) return {X=x,Y=y} end}
 Color3 = {fromRGB=function(...) return {...} end}
 ColorSequence = {new=function(...) return {...} end}
 Enum = setmetatable({}, {__index=function(t,k)
@@ -50,7 +50,21 @@ Enum = setmetatable({}, {__index=function(t,k)
 end})
 local core = Instance.new('CoreGui')
 local players = {LocalPlayer={WaitForChild=function() return core end}}
-game = {GetService=function(_, name) if name=='Players' then return players else return core end end,
+local textService = {}
+function textService:GetTextSize(text, fontSize, font, bounds)
+    if textMeasureError then error('text measurement error') end
+    measuredWidth = bounds.X
+    measureCalls = (measureCalls or 0) + 1
+    local columns = math.max(1, math.floor(bounds.X / 7))
+    local lines = 0
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        lines = lines + math.max(1, math.ceil(#line / columns))
+    end
+    return Vector2.new(bounds.X, lines * 16)
+end
+game = {GetService=function(_, name)
+    if name=='Players' then return players elseif name=='TextService' then return textService else return core end
+end,
     HttpGet=function(_, url) httpCalls=(httpCalls or 0)+1; if httpError then error('network') end return httpBody end}
 function request(opts)
     requested = opts.Url
@@ -230,10 +244,54 @@ class ScriptViewerTest(unittest.TestCase):
         self.assertEqual(self.o.Preview.ClassName, 'TextLabel')
         self.assertFalse(self.o.Preview.Active)
         self.assertTrue(self.o.Preview.TextWrapped)
-        self.assertEqual(self.o.Preview.AutomaticSize, 'Y')
+        self.assertEqual(self.o.Preview.AutomaticSize, 'None')
         self.assertTrue(self.o.Scroll.Active)
         self.assertEqual(self.o.Scroll.ScrollingDirection, 'Y')
-        self.assertEqual(self.o.Scroll.AutomaticCanvasSize, 'Y')
+        self.assertTrue(self.o.Scroll.ScrollingEnabled)
+        self.assertEqual(self.o.Scroll.AutomaticCanvasSize, 'None')
+
+    def test_canvas_expands_for_multiline_and_reflows_on_resize(self):
+        data = '\n'.join('print(%d)' % i for i in range(1000))
+        self.load(data)
+        self.assertEqual(self.o.Preview.Text, data)
+        self.assertGreater(self.o.Scroll.CanvasSize[4], self.o.Scroll.AbsoluteSize.Y)
+        self.assertGreaterEqual(self.o.Preview.Size[4], 1000 * 16)
+        self.assertEqual(self.g.measuredWidth, 476)
+        self.o.Scroll.AbsoluteSize = self.lua.table_from({'X': 150, 'Y': 120})
+        self.assertEqual(self.g.measuredWidth, 126)
+        self.assertEqual(self.o.Preview.Size[2], 126)
+        self.assertGreaterEqual(self.o.Scroll.CanvasSize[4], self.o.Preview.Size[4] + 20)
+        self.o.Preview.TextBounds = self.lua.table_from({'X': 126, 'Y': 30000})
+        self.assertGreaterEqual(self.o.Scroll.CanvasSize[4], 30030)
+
+    def test_canvas_handles_long_unbroken_line_and_page_change(self):
+        self.load('x' * 24000 + 'second page')
+        first_canvas_height = self.o.Scroll.CanvasSize[4]
+        self.assertGreater(first_canvas_height, self.o.Scroll.AbsoluteSize.Y)
+        self.o.Scroll.CanvasPosition = self.lua.table_from({'X': 0, 'Y': 500})
+        self.g.click('NextPage')
+        self.assertEqual(self.o.Preview.Text, 'second page')
+        self.assertEqual(self.o.Scroll.CanvasPosition.Y, 0)
+        self.assertLess(self.o.Scroll.CanvasSize[4], first_canvas_height)
+        self.g.click('PreviousPage')
+        self.assertEqual(self.o.Scroll.CanvasPosition.Y, 0)
+        self.assertGreater(self.o.Scroll.CanvasSize[4], self.o.Scroll.AbsoluteSize.Y)
+
+    def test_canvas_fallback_when_text_measurement_fails(self):
+        self.g.textMeasureError = True
+        self.load('x' * 1000)
+        self.assertEqual(self.o.Preview.Text, 'x' * 1000)
+        self.assertGreaterEqual(self.o.Scroll.CanvasSize[4], 1000 * 18)
+        self.g.click('Copy')
+        self.assertEqual(self.g.copied, 'x' * 1000)
+
+    def test_canvas_waits_for_nonzero_viewport(self):
+        self.o.Scroll.AbsoluteSize = self.lua.table_from({'X': 0, 'Y': 0})
+        self.load('test\n' * 1000)
+        calls = self.g.measureCalls
+        self.o.Scroll.AbsoluteSize = self.lua.table_from({'X': 300, 'Y': 150})
+        self.assertGreater(self.g.measureCalls, calls or 0)
+        self.assertGreater(self.o.Scroll.CanvasSize[4], 150)
 
     def test_pagination_navigation_and_jump(self):
         data = 'a' * 24000 + 'b' * 24000 + 'last page'

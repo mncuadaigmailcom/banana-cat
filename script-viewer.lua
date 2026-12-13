@@ -232,14 +232,14 @@ local nextPage = button(outputHeader, "NextPage", ">", UDim2.new(1, -36, 0, 3), 
 local scroll = create("ScrollingFrame", {Name = "Scroll", Position = UDim2.new(0, 14, 0, 215),
     Size = UDim2.new(1, -28, 1, -229), BackgroundColor3 = colors.input,
     BorderSizePixel = 0, ScrollBarThickness = 8, ScrollBarImageColor3 = colors.violet,
-    Active = true, ScrollingDirection = Enum.ScrollingDirection.Y,
-    AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 20)}, frame)
+    Active = true, ScrollingEnabled = true, ScrollingDirection = Enum.ScrollingDirection.Y,
+    AutomaticCanvasSize = Enum.AutomaticSize.None, CanvasSize = UDim2.new(0, 0, 0, 0)}, frame)
 round(scroll, 9)
 outline(scroll, colors.border, 0.45)
 -- TextLabel không nhận focus như TextBox, do đó thao tác vuốt đi tới ScrollingFrame.
 -- Tự xuống dòng theo chiều rộng màn hình; không thay đổi nội dung sao chép/lưu.
 local preview = create("TextLabel", {Name = "Preview", Position = UDim2.new(0, 10, 0, 10),
-    Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    Size = UDim2.new(0, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.None,
     BackgroundTransparency = 1, Text = "", Active = false, RichText = false,
     TextWrapped = true, TextColor3 = Color3.fromRGB(211, 225, 225),
     Font = Enum.Font.Code, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
@@ -249,6 +249,46 @@ local emptyHint = create("TextLabel", {Name = "EmptyHint", Position = UDim2.new(
     Text = "Chưa có nội dung\nDán link phía trên và chọn Tải code để bắt đầu.",
     TextColor3 = colors.muted, Font = Enum.Font.Gotham, TextSize = 12, TextWrapped = true,
     TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, scroll)
+
+
+-- Không phụ thuộc AutomaticCanvasSize: chủ động đo nội dung và cập nhật vùng cuộn.
+-- TextBounds/AbsoluteSize có thể cập nhật sau một frame hoặc khi xoay điện thoại.
+local textService
+pcall(function() textService = game:GetService("TextService") end)
+local lastWidth, lastHeight, lastCanvasHeight
+local function resizePreview()
+    local viewportWidth, viewportHeight = scroll.AbsoluteSize.X, scroll.AbsoluteSize.Y
+    if viewportWidth <= 0 or viewportHeight <= 0 then return end
+    local width = math.max(1, math.floor(viewportWidth - 24))
+    local textHeight = 0
+    if preview.Text ~= "" then
+        local ok, measured = pcall(function()
+            return textService:GetTextSize(preview.Text, preview.TextSize, preview.Font, Vector2.new(width, 1000000))
+        end)
+        if ok and measured and measured.Y and measured.Y > 0 then
+            textHeight = measured.Y
+        else
+            -- Dự phòng khi không đo được: chừa nhiều chỗ để tránh cắt mất dòng.
+            textHeight = #preview.Text * (preview.TextSize + 4)
+        end
+        if preview.TextBounds and preview.TextBounds.Y then
+            textHeight = math.max(textHeight, preview.TextBounds.Y)
+        end
+    end
+    local height = math.ceil(math.max(viewportHeight - 20, textHeight + 10))
+    local canvasHeight = math.ceil(math.max(viewportHeight, height + 20))
+    if width ~= lastWidth or height ~= lastHeight then
+        lastWidth, lastHeight = width, height
+        preview.Size = UDim2.new(0, width, 0, height)
+    end
+    if canvasHeight ~= lastCanvasHeight then
+        lastCanvasHeight = canvasHeight
+        scroll.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
+    end
+end
+scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizePreview)
+preview:GetPropertyChangedSignal("TextBounds"):Connect(resizePreview)
+resizePreview()
 
 -- Trên màn hình ngang thấp, thu gọn phần đầu để chừa chỗ cho vùng cuộn.
 local function updateLayout()
@@ -302,6 +342,7 @@ local page, pages, resultPrefix = 0, 0, ""
 local function clearResult()
     content, page, pages = nil, 0, 0
     preview.Text = ""
+    resizePreview()
     emptyHint.Text = "Chưa có nội dung\nDán link phía trên và chọn Tải code để bắt đầu."
     emptyHint.Visible = true
     pageBox.Text = "0"
@@ -330,6 +371,7 @@ local function renderPage()
         if not valid or not length then snippet = snippet:gsub("[\128-\255]", "?") end
     end
     preview.Text = snippet
+    resizePreview()
     emptyHint.Visible = #content == 0
     if #content == 0 then emptyHint.Text = "Nội dung tải về đang trống." end
     pageBox.Text = tostring(page)
